@@ -43,14 +43,75 @@ function isUnauthorizedResponse(result: unknown): boolean {
    return false;
 }
 
-export function baseUrl<T>(basePath: string): XtraFetchMiddleWare<T> {
+export function baseUrl<T>(
+   basePath: string,
+   ...middleware: XtraFetchMiddleWare<T>[]
+): XtraFetchMiddleWare<T> {
    return async (ctx: XtraFetchContext<T>): Promise<T> => {
       const fullUrl = ctx.url.startsWith("http")
          ? ctx.url
          : `${basePath}${ctx.url}`;
       ctx.url = fullUrl;
-      return ctx.next();
+
+      // If no additional middleware, just call next
+      if (middleware.length === 0) {
+         return ctx.next();
+      }
+
+      // Compose middleware chain
+      return composeMiddleware(middleware, ctx);
    };
+}
+
+/**
+ * Compose multiple middleware into a single execution chain
+ */
+function composeMiddleware<T>(
+   middleware: XtraFetchMiddleWare<T>[],
+   ctx: XtraFetchContext<T>,
+): Promise<T> {
+   let index = 0;
+
+   const dispatch = async (): Promise<T> => {
+      if (index >= middleware.length) {
+         // All middleware executed, call the original next
+         return ctx.next();
+      }
+
+      const currentMiddleware = middleware[index++];
+      // Share the same context object so mutations are visible
+      const middlewareCtx: XtraFetchContext<T> = {
+         get url() {
+            return ctx.url;
+         },
+         set url(value: string) {
+            ctx.url = value;
+         },
+         get method() {
+            return ctx.method;
+         },
+         set method(value: string) {
+            ctx.method = value;
+         },
+         get headers() {
+            return ctx.headers;
+         },
+         set headers(value: Record<string, string>) {
+            ctx.headers = value;
+         },
+         get body() {
+            return ctx.body;
+         },
+         set body(value: BodyInit | undefined) {
+            ctx.body = value;
+         },
+         next: dispatch,
+      };
+
+      return currentMiddleware(middlewareCtx);
+   };
+
+   return dispatch();
 }
 
 export function headers<T>(headersInit: HeadersInit): XtraFetchMiddleWare<T> {
@@ -221,4 +282,98 @@ function calculateDelay(
 
 function sleep(ms: number): Promise<void> {
    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export type LimiterOptions = {
+   requestsPerSecond?: number;
+   requestsPerMinute?: number;
+};
+
+/**
+ * Alternatives middleware - rotates through multiple middleware chains using round-robin
+ */
+export function alternatives<T>(
+   chains: XtraFetchMiddleWare<T>[],
+): XtraFetchMiddleWare<T> {
+   if (chains.length === 0) {
+      throw new Error("alternatives requires at least one middleware chain");
+   }
+
+   let currentIndex = 0;
+
+   return async (ctx: XtraFetchContext<T>): Promise<T> => {
+      // Select next middleware chain using round-robin
+      const selectedMiddleware = chains[currentIndex];
+      currentIndex = (currentIndex + 1) % chains.length;
+
+      // Execute the selected middleware chain
+      return composeMiddleware([selectedMiddleware], ctx);
+   };
+}
+
+/**
+ * Rate limiter middleware using token bucket algorithm with queue
+ */
+export function limiter<T>(options: LimiterOptions): XtraFetchMiddleWare<T> {
+   const { requestsPerSecond, requestsPerMinute } = options;
+
+   if (!requestsPerSecond && !requestsPerMinute) {
+      throw new Error(
+         "limiter requires either requestsPerSecond or requestsPerMinute",
+      );
+   }
+
+   // Convert to requests per second
+   const rps = requestsPerSecond ?? (requestsPerMinute as number) / 60;
+
+   // Token bucket state
+   let tokens = rps; // Start with full bucket
+   let lastRefill = Date.now();
+   const queue: Array<() => void> = [];
+   let processing = false;
+
+   const refillTokens = () => {
+      const now = Date.now();
+      const timePassed = (now - lastRefill) / 1000; // in seconds
+      const tokensToAdd = timePassed * rps;
+
+      tokens = Math.min(rps, tokens + tokensToAdd);
+      lastRefill = now;
+   };
+
+   const processQueue = async () => {
+      if (processing || queue.length === 0) {
+         return;
+      }
+
+      processing = true;
+
+      while (queue.length > 0) {
+         refillTokens();
+
+         if (tokens >= 1) {
+            tokens -= 1;
+            const resolve = queue.shift();
+            resolve?.();
+         } else {
+            // Wait for next token
+            const waitTime = ((1 - tokens) / rps) * 1000;
+            await sleep(waitTime);
+         }
+      }
+
+      processing = false;
+   };
+
+   const waitForToken = (): Promise<void> => {
+      return new Promise((resolve) => {
+         queue.push(resolve);
+         processQueue();
+      });
+   };
+
+   return async (ctx: XtraFetchContext<T>): Promise<T> => {
+      await waitForToken();
+      return ctx.next();
+   };
 }
