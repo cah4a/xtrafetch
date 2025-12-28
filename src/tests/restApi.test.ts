@@ -1,5 +1,5 @@
 import { FetchMocker, MockServer } from "mentoss";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import { baseUrl, restApi, xtraFetch } from "..";
 
@@ -155,6 +155,10 @@ describe("rest api functionality", () => {
       // Both methods should be available
       const result1 = await client.getUser(1);
       const result2 = await client.getUserById(1);
+
+      if (result2.body) {
+         expectTypeOf(result2.body).toMatchObjectType<z.infer<typeof UserSchema>>();
+      }
 
       expect(result1).toEqual({
          error: null,

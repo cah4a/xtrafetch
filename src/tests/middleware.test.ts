@@ -62,7 +62,7 @@ beforeEach(() => {
    mocker = createMocker();
 });
 
-describe("basic functionality", () => {
+describe("middleware", () => {
    it("default behavior", async () => {
       const { fetch } = xtraFetch(mocker.fetch);
 
