@@ -1,181 +1,171 @@
-/**
- * XtraFetch Client Implementation
- * 
- * The main factory and client implementation
- */
-
 import type {
-  XtraFetch,
-  XtraFetchClient,
-  Middleware,
-  MiddlewareFunction,
-  Matcher,
-  MethodGenerator,
-  FetchContext
-} from './types';
+   XtraFetch,
+   XtraFetchContext,
+   XtraFetchMiddleWare,
+   XtraResponse,
+} from "./types";
 
-// ============================================================================
-// Type Guards
-// ============================================================================
+type Fetch = typeof fetch;
 
-function isMethodGenerator(arg: any): arg is MethodGenerator<any> {
-  return arg && typeof arg === 'object' && '__methods' in arg && 'generate' in arg;
+export function xtraFetch(fetchFn?: Fetch): XtraFetch<XtraResponse> {
+   const baseFetch = fetchFn || globalThis.fetch;
+
+   // Base executor that performs the actual fetch and parses response
+   const baseExecutor = async (
+      ctx: XtraFetchContext<XtraResponse>,
+   ): Promise<XtraResponse> => {
+      try {
+         const response = await baseFetch(ctx.url, {
+            method: ctx.method,
+            headers: ctx.headers,
+            body: ctx.body,
+         });
+
+         if (!response.ok) {
+            const body = await parseResponseBody(response);
+            return {
+               error: { status: response.status, body },
+               body: null,
+            };
+         }
+
+         const body = await parseResponseBody(response);
+         return {
+            error: null,
+            body,
+         };
+      } catch (e) {
+         return {
+            error: e as Error,
+            body: null,
+         };
+      }
+   };
+
+   return createClient<XtraResponse>(baseExecutor);
 }
 
-// ============================================================================
-// Client Implementation
-// ============================================================================
+type RestApiMiddleware<T, TDef> = XtraFetchMiddleWare<T> & {
+   __restApiDefinition?: TDef;
+   __createClient?: (
+      baseFetch: (url: string, options?: RequestInit) => Promise<T>,
+   ) => unknown;
+};
 
-class XtraFetchClientImpl<TMethods extends Record<string, any> = {}> 
-  implements XtraFetchClient<TMethods> {
-  
-  private middlewares: Middleware[] = [];
-  private methods: TMethods = {} as TMethods;
-  
-  constructor(
-    private fetchImpl: typeof fetch = globalThis.fetch
-  ) {}
+export function createClient<T, C = object>(
+   executor: (ctx: XtraFetchContext<T>) => Promise<T>,
+   clientObj: C = {} as C,
+): XtraFetch<T, C> {
+   const fetchFn = (url: string, options?: RequestInit) => {
+      const ctx = buildContext<T>(url, options, executor);
+      return executor(ctx);
+   };
 
-  /**
-   * Add middleware and/or method generators
-   */
-  with(...args: any[]): any {
-    // Check if first arg is a method generator
-    if (args.length > 0 && isMethodGenerator(args[0])) {
-      const generator = args[0] as MethodGenerator<any>;
-      const additionalMiddleware = args.slice(1) as MiddlewareFunction[];
+   return {
+      fetch: fetchFn,
+      client: clientObj,
+      with<NewOut = T, NewClient = Client>(
+         middleware: XtraFetchMiddleWare<T, NewOut>,
+         ...applyMiddleware: XtraFetchMiddleWare<NewOut>[]
+      ): XtraFetch<NewOut, NewClient> {
+         const wrappedExecutor = async (
+            ctx: XtraFetchContext<NewOut>,
+         ): Promise<NewOut> => {
+            // Create context for the middleware with next pointing to the underlying executor
+            const middlewareCtx: XtraFetchContext<T> = {
+               url: ctx.url,
+               method: ctx.method,
+               headers: ctx.headers,
+               body: ctx.body,
+               next: () => {
+                  // When middleware calls next(), use the current state of middlewareCtx
+                  const innerCtx: XtraFetchContext<T> = {
+                     url: middlewareCtx.url,
+                     method: middlewareCtx.method,
+                     headers: middlewareCtx.headers,
+                     body: middlewareCtx.body,
+                     next: () => {
+                        throw new Error(
+                           "Cannot call next() from base executor",
+                        );
+                     },
+                  };
+                  return executor(innerCtx);
+               },
+            };
 
-      // Create new client with combined methods
-      const newClient = new XtraFetchClientImpl<TMethods & typeof generator.__methods>(
-        this.fetchImpl
-      );
+            return middleware(middlewareCtx);
+         };
 
-      // Copy existing middleware and methods
-      newClient.middlewares = [...this.middlewares, ...additionalMiddleware];
-      newClient.methods = { ...this.methods };
+         // Check if this is a restApi middleware
+         const restApiMiddleware = middleware as RestApiMiddleware<T, unknown>;
+         let newClientObj = clientObj as unknown as NewClient;
 
-      // Generate and add new methods
-      const newMethods = generator.generate(this.createBaseFetch(newClient.middlewares));
-      Object.assign(newClient.methods, newMethods);
+         if (restApiMiddleware.__createClient) {
+            newClientObj = restApiMiddleware.__createClient(
+               fetchFn as unknown as (
+                  url: string,
+                  options?: RequestInit,
+               ) => Promise<T>,
+            ) as NewClient;
+         }
 
-      return newClient.toProxy();
-    }
+         let client = createClient<NewOut, NewClient>(
+            wrappedExecutor,
+            newClientObj,
+         );
 
-    // Check if first arg is a matcher (conditional middleware)
-    if (args.length > 1 && typeof args[0] === 'function') {
-      const matcher = args[0] as Matcher;
-      const middlewareFns = args.slice(1) as MiddlewareFunction[];
+         for (const mw of applyMiddleware) {
+            client = client.with(mw) as XtraFetch<NewOut, NewClient>;
+         }
 
-      const newClient = new XtraFetchClientImpl<TMethods>(this.fetchImpl);
-      newClient.middlewares = [...this.middlewares, [matcher, ...middlewareFns] as Middleware];
-      newClient.methods = { ...this.methods };
-
-      return newClient.toProxy();
-    }
-
-    // Just middleware, no new methods
-    const newClient = new XtraFetchClientImpl<TMethods>(this.fetchImpl);
-    newClient.middlewares = [...this.middlewares, ...(args as MiddlewareFunction[])];
-    newClient.methods = { ...this.methods };
-
-    return newClient.toProxy();
-  }
-
-  /**
-   * Raw fetch method
-   */
-  async fetch(input: RequestInfo, init?: RequestInit): Promise<Response> {
-    const request = new Request(input, init);
-    const context: FetchContext = {
-      request,
-      metadata: {
-        url: new URL(request.url),
-        method: request.method,
-      }
-    };
-    
-    const finalContext = await this.executeMiddleware(context);
-    return finalContext.response || this.fetchImpl(finalContext.request);
-  }
-
-  /**
-   * Execute middleware chain
-   */
-  private async executeMiddleware(context: FetchContext): Promise<FetchContext> {
-    let index = 0;
-
-    const next = async (): Promise<FetchContext> => {
-      if (index >= this.middlewares.length) {
-        // End of chain - execute fetch
-        const response = await this.fetchImpl(context.request);
-        return { ...context, response };
-      }
-
-      const middleware = this.middlewares[index++];
-
-      // Check if it's conditional middleware [matcher, ...fns]
-      if (Array.isArray(middleware)) {
-        const [matcher, ...fns] = middleware;
-
-        if (matcher(context)) {
-          // Matcher passed - execute these middleware functions
-          for (const fn of fns) {
-            context = await fn(context, next);
-          }
-        }
-
-        return next();
-      }
-
-      // Simple middleware function (MiddlewareFunction)
-      return (middleware as MiddlewareFunction)(context, next);
-    };
-
-    return next();
-  }
-
-  /**
-   * Create a base fetch function for method generators
-   */
-  private createBaseFetch(_middlewares: Middleware[]) {
-    return async (context: FetchContext): Promise<Response> => {
-      const finalContext = await this.executeMiddleware(context);
-      return finalContext.response || this.fetchImpl(finalContext.request);
-    };
-  }
-
-  /**
-   * Create a proxy that merges client methods with generated methods
-   */
-  private toProxy(): XtraFetch<TMethods> {
-    return new Proxy(this, {
-      get(target, prop, receiver) {
-        // Check if it's a generated method
-        if (typeof prop === 'string' && prop in target.methods) {
-          return target.methods[prop as keyof TMethods];
-        }
-
-        // Otherwise return from the client itself
-        return Reflect.get(target, prop, receiver);
-      }
-    }) as unknown as XtraFetch<TMethods>;
-  }
+         return client;
+      },
+   };
 }
 
-// ============================================================================
-// Factory Function
-// ============================================================================
+type Client = object;
 
-/**
- * Create a new XtraFetch client
- * 
- * @example
- * const api = xtraFetch()
- *   .with(baseUrl("https://api.example.com"))
- *   .with(jsonrpc({ methods: { ... } }))
- */
-export function xtraFetch(fetchImpl?: typeof fetch): XtraFetch {
-  const client = new XtraFetchClientImpl(fetchImpl);
-  return client['toProxy']();
+function buildContext<T>(
+   url: string,
+   options: RequestInit | undefined,
+   executor: (ctx: XtraFetchContext<T>) => Promise<T>,
+): XtraFetchContext<T> {
+   const method = options?.method || "GET";
+   const headers: Record<string, string> = {};
+
+   if (options?.headers) {
+      const h = options.headers;
+      if (h instanceof Headers) {
+         h.forEach((value, key) => {
+            headers[key] = value;
+         });
+      } else if (Array.isArray(h)) {
+         for (const [key, value] of h) {
+            headers[key] = value;
+         }
+      } else {
+         Object.assign(headers, h);
+      }
+   }
+
+   const ctx: XtraFetchContext<T> = {
+      url,
+      method,
+      headers,
+      body: options?.body ?? undefined,
+      next: () => executor(ctx),
+   };
+
+   return ctx;
 }
 
+async function parseResponseBody(response: Response): Promise<unknown> {
+   const contentType = response.headers.get("content-type") || "";
+
+   if (contentType.includes("application/json")) {
+      return response.json();
+   }
+
+   return response.text();
+}
