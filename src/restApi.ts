@@ -1,47 +1,99 @@
-import type { XtraFetchContext, XtraFetchMiddleWare } from "./types";
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type {
+   ValidationError,
+   XtraFetchContext,
+   XtraFetchMiddleWare,
+   XtraResponse,
+   XtraResponseError,
+} from "./types";
 
-// biome-ignore lint/suspicious/noExplicitAny: RestApiEndpoint needs to accept any arguments
-export type RestApiEndpoint<TArgs extends unknown[] = any[]> = (
-   ...args: TArgs
-) => {
+/**
+ * Endpoint configuration returned by an endpoint function.
+ * Optionally includes a schema for response validation and type inference.
+ */
+export type RestApiEndpointConfig<TOutput = unknown> = {
    path: string;
    method: string;
    body?: unknown;
+   schema?: StandardSchemaV1<unknown, TOutput>;
 };
 
-export type RestApiDefinition = Record<string, RestApiEndpoint>;
+/**
+ * An endpoint function that takes arguments and returns endpoint configuration.
+ */
+export type RestApiEndpoint<
+   // biome-ignore lint/suspicious/noExplicitAny: RestApiEndpoint needs to accept any arguments
+   TArgs extends unknown[] = any[],
+   TOutput = unknown,
+> = (...args: TArgs) => RestApiEndpointConfig<TOutput>;
 
-type RestApiClient<TDef extends RestApiDefinition, TOut> = {
-   [K in keyof TDef]: (...args: Parameters<TDef[K]>) => Promise<TOut>;
+/**
+ * A definition object mapping endpoint names to endpoint functions.
+ */
+export type RestApiDefinition = Record<
+   string,
+   // biome-ignore lint/suspicious/noExplicitAny: RestApiDefinition needs flexible types
+   RestApiEndpoint<any[], any>
+>;
+
+/**
+ * Infers the output type from an endpoint's schema, or unknown if no schema.
+ */
+type InferEndpointOutput<TEndpoint extends RestApiEndpoint> =
+   ReturnType<TEndpoint> extends { schema: StandardSchemaV1<unknown, infer O> }
+      ? O
+      : unknown;
+
+/**
+ * The client type generated from a RestApiDefinition.
+ * Each method returns a Promise of XtraResponse with the inferred output type.
+ */
+type RestApiClient<TDef extends RestApiDefinition> = {
+   [K in keyof TDef]: (
+      ...args: Parameters<TDef[K]>
+   ) => Promise<XtraResponse<InferEndpointOutput<TDef[K]>, XtraResponseError>>;
 };
 
-// restApi is a special middleware that creates a client object
-// It needs to be handled differently because it modifies the client property
-export function restApi<T, TDef extends RestApiDefinition>(
+/**
+ * Creates a REST API middleware that generates typed client methods.
+ *
+ * @example
+ * ```ts
+ * const { client } = xtraFetch()
+ *   .with(baseUrl("https://api.example.com"))
+ *   .with(restApi({
+ *     getUser: (id: number) => ({
+ *       path: `/users/${id}`,
+ *       method: "GET",
+ *       schema: UserSchema, // Optional: validates and types the response
+ *     }),
+ *   }));
+ *
+ * const result = await client.getUser(1);
+ * ```
+ */
+export function restApi<TDef extends RestApiDefinition>(
    definition: TDef,
-): XtraFetchMiddleWare<T> & {
-   __restApiDefinition: TDef;
-   __createClient: (
-      baseFetch: (url: string, options?: RequestInit) => Promise<T>,
-   ) => RestApiClient<TDef, T>;
-} {
-   const middleware = async (ctx: XtraFetchContext<T>): Promise<T> => {
+): XtraFetchMiddleWare<XtraResponse, XtraResponse, RestApiClient<TDef>> {
+   // The middleware itself is a pass-through - it doesn't transform responses
+   const middleware = async (
+      ctx: XtraFetchContext<XtraResponse>,
+   ): Promise<XtraResponse> => {
       return ctx.next();
    };
 
-   // Attach the definition and client creator to the middleware
-   (middleware as ReturnType<typeof restApi<T, TDef>>).__restApiDefinition =
-      definition;
-   (middleware as ReturnType<typeof restApi<T, TDef>>).__createClient = (
-      baseFetch: (url: string, options?: RequestInit) => Promise<T>,
-   ) => {
-      const client = {} as RestApiClient<TDef, T>;
+   // Attach the client creator to the middleware
+   middleware.__createClient = (
+      baseFetch: (url: string, options?: RequestInit) => Promise<XtraResponse>,
+   ): RestApiClient<TDef> => {
+      const client = {} as RestApiClient<TDef>;
 
       for (const [name, endpoint] of Object.entries(definition)) {
          (client as Record<string, unknown>)[name] = async (
             ...args: unknown[]
-         ): Promise<T> => {
-            const { path, method, body } = endpoint(...args);
+         ): Promise<XtraResponse> => {
+            const config = endpoint(...args);
+            const { path, method, body, schema } = config;
             const options: RequestInit = { method };
 
             if (body) {
@@ -49,12 +101,43 @@ export function restApi<T, TDef extends RestApiDefinition>(
                options.headers = { "content-type": "application/json" };
             }
 
-            return baseFetch(path, options);
+            const result = await baseFetch(path, options);
+
+            // If fetch failed, return error as-is
+            if (result.error !== null) {
+               return result;
+            }
+
+            // If schema provided, validate the response body
+            if (schema) {
+               const validation = await schema["~standard"].validate(
+                  result.body,
+               );
+
+               if (validation.issues) {
+                  const validationError: ValidationError = {
+                     type: "validation",
+                     issues: validation.issues,
+                  };
+                  return {
+                     error: validationError,
+                     body: null,
+                  };
+               }
+
+               // Return validated & potentially transformed value
+               return {
+                  error: null,
+                  body: validation.value,
+               };
+            }
+
+            return result;
          };
       }
 
       return client;
    };
 
-   return middleware as ReturnType<typeof restApi<T, TDef>>;
+   return middleware;
 }

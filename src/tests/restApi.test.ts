@@ -1,34 +1,160 @@
 import { FetchMocker, MockServer } from "mentoss";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { baseUrl, restApi, xtraFetch } from "..";
 
-const server = new MockServer("https://api.example.com");
-server.get("/user/1", {
-   status: 200,
-   body: { id: 1, name: "John" },
+let server: MockServer;
+let mocker: FetchMocker;
+
+beforeEach(() => {
+   server = new MockServer("https://api.example.com");
+   // Add multiple routes for the same endpoint to allow multiple calls in tests
+   server.get("/user/1", {
+      status: 200,
+      body: { id: 1, name: "John" },
+   });
+   server.get("/user/1", {
+      status: 200,
+      body: { id: 1, name: "John" },
+   });
+   server.get("/user/2", {
+      status: 200,
+      body: { id: "not-a-number", name: "Invalid" }, // Invalid data for schema test
+   });
+   server.get("/user/404", {
+      status: 404,
+      body: { error: "Not found" },
+   });
+   mocker = new FetchMocker({
+      servers: [server],
+   });
 });
-const mocker = new FetchMocker({
-   servers: [server],
+
+const UserSchema = z.object({
+   id: z.number(),
+   name: z.string(),
 });
 
 describe("rest api functionality", () => {
-   it("default behavior", async () => {
-      const api = restApi({
-         getUser: (userId: number) => ({
-            path: `/user/${userId}`,
-            method: "GET",
-         }),
-      });
-
-      const xtra = xtraFetch(mocker.fetch).with(
-         baseUrl("https://api.example.com"),
-         api,
-      );
-
-      // Use the __createClient to get a properly typed client
-      const client = api.__createClient(xtra.fetch);
+   it("default behavior without schema", async () => {
+      const { client } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(
+            restApi({
+               getUser: (userId: number) => ({
+                  path: `/user/${userId}`,
+                  method: "GET",
+               }),
+            }),
+         );
 
       expect(await client.getUser(1)).toEqual({
+         error: null,
+         body: { id: 1, name: "John" },
+      });
+   });
+
+   it("validates response with schema - success", async () => {
+      const { client } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(
+            restApi({
+               getUser: (userId: number) => ({
+                  path: `/user/${userId}`,
+                  method: "GET",
+                  schema: UserSchema,
+               }),
+            }),
+         );
+
+      const result = await client.getUser(1);
+
+      expect(result).toEqual({
+         error: null,
+         body: { id: 1, name: "John" },
+      });
+   });
+
+   it("validates response with schema - validation failure", async () => {
+      const { client } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(
+            restApi({
+               getUser: (userId: number) => ({
+                  path: `/user/${userId}`,
+                  method: "GET",
+                  schema: UserSchema,
+               }),
+            }),
+         );
+
+      // User 2 has invalid data (id is string instead of number)
+      const result = await client.getUser(2);
+
+      expect(result.error).not.toBeNull();
+      expect(result.body).toBeNull();
+      expect(result.error).toMatchObject({
+         type: "validation",
+         issues: [{ message: expect.stringContaining("Invalid input: expected number, received string") }],
+      });
+   });
+
+   it("returns HTTP error before validation", async () => {
+      const { client } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(
+            restApi({
+               getUser: (userId: number) => ({
+                  path: `/user/${userId}`,
+                  method: "GET",
+                  schema: UserSchema,
+               }),
+            }),
+         );
+
+      // User 404 returns HTTP 404 error
+      const result = await client.getUser(404);
+
+      expect(result.error).not.toBeNull();
+      expect(result.body).toBeNull();
+      // Should be HTTP error, not validation error
+      expect(result.error).toMatchObject({
+         status: 404,
+         body: { error: "Not found" },
+      });
+   });
+
+   it("supports multiple restApi calls (composability)", async () => {
+      const { client } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(
+            restApi({
+               getUser: (userId: number) => ({
+                  path: `/user/${userId}`,
+                  method: "GET",
+               }),
+            }),
+         )
+         .with(
+            restApi({
+               // This would be a different endpoint in real usage
+               getUserById: (userId: number) => ({
+                  path: `/user/${userId}`,
+                  method: "GET",
+                  schema: UserSchema,
+               }),
+            }),
+         );
+
+      // Both methods should be available
+      const result1 = await client.getUser(1);
+      const result2 = await client.getUserById(1);
+
+      expect(result1).toEqual({
+         error: null,
+         body: { id: 1, name: "John" },
+      });
+      expect(result2).toEqual({
          error: null,
          body: { id: 1, name: "John" },
       });

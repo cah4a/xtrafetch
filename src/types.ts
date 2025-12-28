@@ -1,6 +1,22 @@
 export type MaybePromise<T> = T | Promise<T>;
 
-export type XtraResponseError = Error | { status: number; body: unknown };
+/**
+ * Validation error returned when schema validation fails
+ */
+export type ValidationError = {
+   readonly type: "validation";
+   readonly issues: ReadonlyArray<{
+      readonly message: string;
+      readonly path?:
+         | ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>
+         | undefined;
+   }>;
+};
+
+export type XtraResponseError =
+   | Error
+   | { status: number; body: unknown }
+   | ValidationError;
 
 export type XtraResponse<T = unknown, E = XtraResponseError> =
    | {
@@ -20,15 +36,31 @@ export type XtraFetchContext<T> = {
    next: () => Promise<T>;
 };
 
-export type XtraFetchMiddleWare<TIn, TOut = TIn> = (
+/**
+ * Middleware function type with optional client contribution.
+ * TClient allows middleware to contribute methods to the client object.
+ */
+export type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = object> = ((
    ctx: XtraFetchContext<TIn>,
-) => MaybePromise<TOut>;
+) => MaybePromise<TOut>) & {
+   /**
+    * Optional method that creates client methods from the fetch function.
+    * If present, the returned object will be merged into the client.
+    */
+   __createClient?: (
+      baseFetch: (url: string, options?: RequestInit) => Promise<TOut>,
+   ) => TClient;
+};
 
 export type XtraFetch<TOut = unknown, Client = object> = {
    fetch: (url: string, options?: RequestInit) => Promise<TOut>;
    client: Client;
-   with<NewOut = TOut, NewClient = Client>(
-      middleware: XtraFetchMiddleWare<TOut, NewOut>,
+   /**
+    * Apply middleware to the fetch chain.
+    * If middleware has __createClient, its methods are merged into client.
+    */
+   with<NewOut = TOut, NewClient = object>(
+      middleware: XtraFetchMiddleWare<TOut, NewOut, NewClient>,
       ...applyMiddleware: XtraFetchMiddleWare<NewOut>[]
-   ): XtraFetch<NewOut, NewClient>;
+   ): XtraFetch<NewOut, Client & NewClient>;
 };

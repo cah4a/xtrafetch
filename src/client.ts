@@ -45,13 +45,6 @@ export function xtraFetch(fetchFn?: Fetch): XtraFetch<XtraResponse> {
    return createClient<XtraResponse>(baseExecutor);
 }
 
-type RestApiMiddleware<T, TDef> = XtraFetchMiddleWare<T> & {
-   __restApiDefinition?: TDef;
-   __createClient?: (
-      baseFetch: (url: string, options?: RequestInit) => Promise<T>,
-   ) => unknown;
-};
-
 export function createClient<T, C = object>(
    executor: (ctx: XtraFetchContext<T>) => Promise<T>,
    clientObj: C = {} as C,
@@ -64,10 +57,10 @@ export function createClient<T, C = object>(
    return {
       fetch: fetchFn,
       client: clientObj,
-      with<NewOut = T, NewClient = Client>(
-         middleware: XtraFetchMiddleWare<T, NewOut>,
+      with<NewOut = T, NewClient = object>(
+         middleware: XtraFetchMiddleWare<T, NewOut, NewClient>,
          ...applyMiddleware: XtraFetchMiddleWare<NewOut>[]
-      ): XtraFetch<NewOut, NewClient> {
+      ): XtraFetch<NewOut, C & NewClient> {
          const wrappedExecutor = async (
             ctx: XtraFetchContext<NewOut>,
          ): Promise<NewOut> => {
@@ -97,34 +90,34 @@ export function createClient<T, C = object>(
             return middleware(middlewareCtx);
          };
 
-         // Check if this is a restApi middleware
-         const restApiMiddleware = middleware as RestApiMiddleware<T, unknown>;
-         let newClientObj = clientObj as unknown as NewClient;
+         // Build the new fetch function for this middleware chain
+         const newFetchFn = (url: string, options?: RequestInit) => {
+            const ctx = buildContext<NewOut>(url, options, wrappedExecutor);
+            return wrappedExecutor(ctx);
+         };
 
-         if (restApiMiddleware.__createClient) {
-            newClientObj = restApiMiddleware.__createClient(
-               fetchFn as unknown as (
-                  url: string,
-                  options?: RequestInit,
-               ) => Promise<T>,
-            ) as NewClient;
-         }
+         // If middleware has __createClient, call it to get client methods
+         // Otherwise, use empty object (NewClient defaults to object)
+         const newClientMethods =
+            middleware.__createClient?.(newFetchFn) ?? ({} as NewClient);
 
-         let client = createClient<NewOut, NewClient>(
+         // Merge existing client with new client methods
+         const mergedClient = { ...clientObj, ...newClientMethods } as C &
+            NewClient;
+
+         let client = createClient<NewOut, C & NewClient>(
             wrappedExecutor,
-            newClientObj,
+            mergedClient,
          );
 
          for (const mw of applyMiddleware) {
-            client = client.with(mw) as XtraFetch<NewOut, NewClient>;
+            client = client.with(mw);
          }
 
          return client;
       },
    };
 }
-
-type Client = object;
 
 function buildContext<T>(
    url: string,
