@@ -6,18 +6,14 @@ import type {
    XtraResponse,
 } from "./types";
 
-type Fetch = typeof fetch;
-
-export function xtraFetch(fetchFn?: Fetch): XtraFetch<XtraResponse> {
-   const baseFetch = fetchFn || globalThis.fetch;
-
+export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
    // Base executor that performs the actual fetch and parses response
    const baseExecutor = async (
       ctx: XtraFetchContext<XtraResponse>,
       parsers: ResponseParser[] = [],
    ): Promise<XtraResponse> => {
       try {
-         const response = await baseFetch(ctx.url, {
+         const response = await fetchFn(ctx.url, {
             method: ctx.method,
             headers: ctx.headers,
             body: ctx.body,
@@ -150,7 +146,7 @@ function buildContext<T>(
 ): XtraFetchContext<T> {
    const method = options?.method || "GET";
    const headers: Record<string, string> = {
-      "accept": "application/json,text/plain",
+      accept: "application/json,text/plain",
    };
 
    if (options?.headers) {
