@@ -103,12 +103,32 @@ export function statusCodes<T extends XtraResponse>(
    };
 }
 
-export function parser<O>(
-   _contentType: string,
-   _parserFn: (response: Response) => MaybePromise<O>,
-): XtraFetchMiddleWare<O> {
-   return async (ctx: XtraFetchContext<O>): Promise<O> => {
-      // This would need access to the raw response to parse it
-      return ctx.next();
+export function parser<TOut>(
+   contentType: string,
+   parseFn: (response: Response) => MaybePromise<TOut>,
+): XtraFetchMiddleWare<XtraResponse, XtraResponse<TOut>> {
+   return async (
+      ctx: XtraFetchContext<XtraResponse>,
+   ): Promise<XtraResponse<TOut>> => {
+      // Add content type to Accept header
+      const existingAccept = ctx.headers.accept || "";
+      if (!existingAccept.includes(contentType)) {
+         ctx.headers.accept = existingAccept ? `${existingAccept},${contentType}` : contentType;
+      }
+      // Create a ResponseParser that checks content-type
+      const responseParser = async (response: Response) => {
+         const responseContentType = response.headers.get("content-type") || "";
+
+         if (responseContentType.includes(contentType)) {
+            const value = await parseFn(response);
+            return { handled: true, value } as const;
+         }
+
+         return { handled: false } as const;
+      };
+
+      // Pass the parser down the chain
+      // The result will be XtraResponse<TOut> because our parser returns TOut
+      return (await ctx.next(responseParser)) as never;
    };
 }

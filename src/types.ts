@@ -1,6 +1,15 @@
 export type MaybePromise<T> = T | Promise<T>;
 
 /**
+ * Response parser that can handle specific response types.
+ * Returns { handled: true, value } if it can parse the response,
+ * or { handled: false } to pass to the next parser in the chain.
+ */
+export type ResponseParser<T = unknown> = (
+   response: Response,
+) => Promise<{ handled: true; value: T } | { handled: false }>;
+
+/**
  * Validation error returned when schema validation fails
  */
 export type ValidationError = {
@@ -33,7 +42,7 @@ export type XtraFetchContext<T> = {
    method: string;
    headers: Record<string, string>;
    body?: BodyInit;
-   next: () => Promise<T>;
+   next: (parser?: ResponseParser) => Promise<T>;
 };
 
 /**

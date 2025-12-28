@@ -95,7 +95,13 @@ describe("rest api functionality", () => {
       expect(result.body).toBeNull();
       expect(result.error).toMatchObject({
          type: "validation",
-         issues: [{ message: expect.stringContaining("Invalid input: expected number, received string") }],
+         issues: [
+            {
+               message: expect.stringContaining(
+                  "Invalid input: expected number, received string",
+               ),
+            },
+         ],
       });
    });
 

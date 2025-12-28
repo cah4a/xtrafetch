@@ -1,4 +1,5 @@
 import type {
+   ResponseParser,
    XtraFetch,
    XtraFetchContext,
    XtraFetchMiddleWare,
@@ -13,6 +14,7 @@ export function xtraFetch(fetchFn?: Fetch): XtraFetch<XtraResponse> {
    // Base executor that performs the actual fetch and parses response
    const baseExecutor = async (
       ctx: XtraFetchContext<XtraResponse>,
+      parsers: ResponseParser[] = [],
    ): Promise<XtraResponse> => {
       try {
          const response = await baseFetch(ctx.url, {
@@ -29,6 +31,18 @@ export function xtraFetch(fetchFn?: Fetch): XtraFetch<XtraResponse> {
             };
          }
 
+         // Try custom parsers in reverse order (last added first)
+         for (let i = parsers.length - 1; i >= 0; i--) {
+            const result = await parsers[i](response);
+            if (result.handled) {
+               return {
+                  error: null,
+                  body: result.value,
+               };
+            }
+         }
+
+         // Fall back to default parsing
          const body = await parseResponseBody(response);
          return {
             error: null,
@@ -46,12 +60,15 @@ export function xtraFetch(fetchFn?: Fetch): XtraFetch<XtraResponse> {
 }
 
 export function createClient<T, C = object>(
-   executor: (ctx: XtraFetchContext<T>) => Promise<T>,
+   executor: (
+      ctx: XtraFetchContext<T>,
+      parsers?: ResponseParser[],
+   ) => Promise<T>,
    clientObj: C = {} as C,
 ): XtraFetch<T, C> {
    const fetchFn = (url: string, options?: RequestInit) => {
       const ctx = buildContext<T>(url, options, executor);
-      return executor(ctx);
+      return executor(ctx, []);
    };
 
    return {
@@ -63,6 +80,7 @@ export function createClient<T, C = object>(
       ): XtraFetch<NewOut, C & NewClient> {
          const wrappedExecutor = async (
             ctx: XtraFetchContext<NewOut>,
+            parsers: ResponseParser[] = [],
          ): Promise<NewOut> => {
             // Create context for the middleware with next pointing to the underlying executor
             const middlewareCtx: XtraFetchContext<T> = {
@@ -70,7 +88,10 @@ export function createClient<T, C = object>(
                method: ctx.method,
                headers: ctx.headers,
                body: ctx.body,
-               next: () => {
+               next: (parser?: ResponseParser) => {
+                  // Accumulate parsers as we go down the chain
+                  const nextParsers = parser ? [...parsers, parser] : parsers;
+
                   // When middleware calls next(), use the current state of middlewareCtx
                   const innerCtx: XtraFetchContext<T> = {
                      url: middlewareCtx.url,
@@ -83,7 +104,7 @@ export function createClient<T, C = object>(
                         );
                      },
                   };
-                  return executor(innerCtx);
+                  return executor(innerCtx, nextParsers);
                },
             };
 
@@ -93,7 +114,7 @@ export function createClient<T, C = object>(
          // Build the new fetch function for this middleware chain
          const newFetchFn = (url: string, options?: RequestInit) => {
             const ctx = buildContext<NewOut>(url, options, wrappedExecutor);
-            return wrappedExecutor(ctx);
+            return wrappedExecutor(ctx, []);
          };
 
          // If middleware has __createClient, call it to get client methods
@@ -122,10 +143,15 @@ export function createClient<T, C = object>(
 function buildContext<T>(
    url: string,
    options: RequestInit | undefined,
-   executor: (ctx: XtraFetchContext<T>) => Promise<T>,
+   executor: (
+      ctx: XtraFetchContext<T>,
+      parsers?: ResponseParser[],
+   ) => Promise<T>,
 ): XtraFetchContext<T> {
    const method = options?.method || "GET";
-   const headers: Record<string, string> = {};
+   const headers: Record<string, string> = {
+      "accept": "application/json,text/plain",
+   };
 
    if (options?.headers) {
       const h = options.headers;
@@ -147,7 +173,7 @@ function buildContext<T>(
       method,
       headers,
       body: options?.body ?? undefined,
-      next: () => executor(ctx),
+      next: (parser?: ResponseParser) => executor(ctx, parser ? [parser] : []),
    };
 
    return ctx;

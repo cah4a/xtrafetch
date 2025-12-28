@@ -95,18 +95,6 @@ describe("basic functionality", () => {
       });
    });
 
-   // TODO: parser middleware needs architecture changes to work properly
-   // it.skip("custom parser", async () => {
-   //    const { fetch } = xtraFetch(mocker.fetch).with(
-   //       parser("x-application-weird", (response) => response.arrayBuffer()),
-   //    );
-   //
-   //    expect(await fetch("https://api.example.com/weird")).toEqual({
-   //       error: null,
-   //       body: Buffer.from([1, 2, 3, 4]),
-   //    });
-   // });
-
    it("send headers", async () => {
       const { fetch } = xtraFetch(mocker.fetch).with(
          headers({ "X-Api-Token": "Token" }),
