@@ -1,6 +1,6 @@
 /**
  * Common Middleware Functions
- * 
+ *
  * These are the building blocks for request/response modification
  */
 
@@ -12,7 +12,7 @@ import type { MiddlewareFunction } from './types';
 
 /**
  * Set base URL for requests
- * 
+ *
  * @example
  * .with(baseUrl("https://api.example.com"))
  */
@@ -23,13 +23,30 @@ export function baseUrl(_url: string): MiddlewareFunction {
   };
 }
 
+export function statusCodes(..._statuses : number[]): MiddlewareFunction {
+   return async (_context, next) => {
+      // TODO: Implementation
+      return next();
+   };
+}
+
+export function parser<T>(
+   _contentType: string,
+   _parser: (response: Response) => T | Promise<T>
+): MiddlewareFunction {
+   return async (_context, next) => {
+      // TODO: Implementation
+      return next();
+   };
+}
+
 // ============================================================================
 // Headers Middleware
 // ============================================================================
 
 /**
  * Add headers to requests
- * 
+ *
  * @example
  * .with(headers({ "X-API-Key": "secret" }))
  */
@@ -46,7 +63,7 @@ export function headers(_headersObj: Record<string, string>): MiddlewareFunction
  * @example
  * .with(bearer(() => getToken()))
  */
-export function bearer(_tokenFn: () => string | Promise<string>): MiddlewareFunction {
+export function bearer(_tokenFn: () => string | Promise<string>, _refresh?: () => void | Promise<void>): MiddlewareFunction {
   return async (_context, next) => {
     // TODO: Implementation
     return next();
@@ -68,7 +85,7 @@ export interface LimiterConfig {
 
 /**
  * Rate limit requests
- * 
+ *
  * @example
  * .with(limiter({ rps: 10 }))
  * .with(server("https://api.example.com"), limiter({ rpm: 500 }))
@@ -97,7 +114,7 @@ export interface BackoffConfig {
 
 /**
  * Exponential backoff retry strategy
- * 
+ *
  * @example
  * .with(exponentialBackoff({ initialDelay: 100, maxRetries: 3 }))
  */
@@ -127,28 +144,11 @@ export function retry(_config: { maxRetries: number; delay: number }): Middlewar
 
 /**
  * Set request timeout
- * 
+ *
  * @example
  * .with(timeout(5000))
  */
 export function timeout(_ms: number): MiddlewareFunction {
-  return async (_context, next) => {
-    // TODO: Implementation
-    return next();
-  };
-}
-
-// ============================================================================
-// Logging & Debugging Middleware
-// ============================================================================
-
-/**
- * Log requests and responses
- *
- * @example
- * .with(logger({ logBody: true }))
- */
-export function logger(_config?: { logBody?: boolean; logHeaders?: boolean }): MiddlewareFunction {
   return async (_context, next) => {
     // TODO: Implementation
     return next();

@@ -1,6 +1,6 @@
 /**
  * XtraFetch Type System
- * 
+ *
  * Core design principles:
  * 1. Middleware can be conditional (matched by server, prefix, etc.)
  * 2. Method generators (jsonrpc, restApi) add typed methods to the client
@@ -45,7 +45,7 @@ export type Matcher = (context: FetchContext) => boolean;
  * - A simple function (always applies)
  * - A tuple of [matcher, ...functions] (conditional)
  */
-export type Middleware = 
+export type Middleware =
   | MiddlewareFunction
   | readonly [Matcher, ...MiddlewareFunction[]];
 
@@ -92,14 +92,14 @@ export interface XtraFetchClient<TMethods extends Record<string, any> = {}> {
   /**
    * Raw fetch method - always available
    */
-  fetch(input: RequestInfo, init?: RequestInit): Promise<Response>;
+  fetch<T = unknown, E = Error>(input: RequestInfo, init?: RequestInit): Promise<{ error: null, data: T } | { error: E, data: null }>;
 }
 
 /**
  * Merge methods into the client type
  * This makes myApi.myMethod() work
  */
-export type XtraFetch<TMethods extends Record<string, any> = {}> = 
+export type XtraFetch<TMethods extends Record<string, any> = {}> =
   XtraFetchClient<TMethods> & TMethods;
 
 // ============================================================================
@@ -119,7 +119,7 @@ export type IsMethodGenerator<T> = T extends MethodGenerator<any> ? true : false
 /**
  * Extract all MethodGenerators from a tuple and merge their methods
  */
-export type ExtractAllMethods<T extends readonly any[]> = 
+export type ExtractAllMethods<T extends readonly any[]> =
   T extends readonly [infer First, ...infer Rest]
     ? (First extends MethodGenerator<infer M> ? M : {}) & ExtractAllMethods<Rest>
     : {};
