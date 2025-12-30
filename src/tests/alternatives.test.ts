@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { alternatives, baseUrl, bearer, headers, limiter } from "../basic";
+import { describe, expect, it, vi } from "vitest";
+import {
+   alternatives,
+   baseUrl,
+   bearer,
+   eventListener,
+   headers,
+   limiter,
+} from "../basic";
 import { xtraFetch } from "../client";
 
 describe("alternatives middleware", () => {
@@ -312,5 +319,85 @@ describe("alternatives middleware", () => {
       expect(calls[0].headers["X-Local"]).toBe("local1");
       expect(calls[1].headers["X-Global"]).toBe("global-value");
       expect(calls[1].headers["X-Local"]).toBe("local2");
+   });
+
+   it("should emit alternatives:selected event", async () => {
+      const selectedHandler = vi.fn();
+
+      const mockFetch = async () => {
+         return new Response(JSON.stringify({ success: true }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+         });
+      };
+
+      // eventListener must come AFTER alternatives in the chain
+      const api = xtraFetch(mockFetch)
+         .with(
+            alternatives([
+               baseUrl("https://api1.example.com"),
+               baseUrl("https://api2.example.com"),
+            ]),
+         )
+         .with(
+            eventListener({
+               "alternatives:selected": selectedHandler,
+            }),
+         );
+
+      await api.fetch("/test1");
+      await api.fetch("/test2");
+
+      expect(selectedHandler).toHaveBeenCalledTimes(2);
+      expect(selectedHandler.mock.calls[0][0]).toEqual({
+         index: 0,
+         strategy: "round-robin",
+      });
+      expect(selectedHandler.mock.calls[1][0]).toEqual({
+         index: 1,
+         strategy: "round-robin",
+      });
+   });
+
+   it("should use least-loaded strategy based on limiter capacity", async () => {
+      const calls: string[] = [];
+
+      const mockFetch = async (input: RequestInfo | URL) => {
+         const url = input.toString();
+         calls.push(url);
+         // Simulate slow response for api1
+         if (url.includes("api1")) {
+            await new Promise((r) => setTimeout(r, 50));
+         }
+         return new Response(JSON.stringify({ url }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+         });
+      };
+
+      const api = xtraFetch(mockFetch).with(
+         alternatives(
+            [
+               baseUrl(
+                  "https://api1.example.com",
+                  limiter({ requestsPerSecond: 1 }),
+               ),
+               baseUrl(
+                  "https://api2.example.com",
+                  limiter({ requestsPerSecond: 10 }),
+               ),
+            ],
+            { strategy: "least-loaded" },
+         ),
+      );
+
+      // First request goes to api1 (both have full capacity initially)
+      await api.fetch("/test1");
+
+      // Second request should prefer api2 (higher capacity)
+      await api.fetch("/test2");
+
+      // api2 should be preferred due to higher capacity
+      expect(calls[1]).toContain("api2");
    });
 });

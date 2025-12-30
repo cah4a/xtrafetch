@@ -1,6 +1,20 @@
 export type MaybePromise<T> = T | Promise<T>;
 
 /**
+ * Base interface for middleware events.
+ * Middleware can extend this via declaration merging to add their own events.
+ *
+ * @example
+ * declare module './types' {
+ *   interface XtraFetchEvents {
+ *     'my:event': { data: string };
+ *   }
+ * }
+ */
+// biome-ignore lint/suspicious/noEmptyInterface: Extensible via declaration merging
+export interface XtraFetchEvents {}
+
+/**
  * Response parser that can handle specific response types.
  * Returns { handled: true, value } if it can parse the response,
  * or { handled: false } to pass to the next parser in the chain.
@@ -42,6 +56,14 @@ export type XtraFetchContext<T> = {
    method: string;
    headers: Record<string, string>;
    body?: BodyInit;
+   /**
+    * Emit an event that bubbles up to parent middleware and listeners.
+    * Events are typed via the XtraFetchEvents interface.
+    */
+   emit: <K extends keyof XtraFetchEvents>(
+      event: K,
+      data: XtraFetchEvents[K],
+   ) => void;
    next: (parser?: ResponseParser) => Promise<T>;
 };
 

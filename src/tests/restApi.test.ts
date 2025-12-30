@@ -157,7 +157,9 @@ describe("rest api functionality", () => {
       const result2 = await client.getUserById(1);
 
       if (result2.body) {
-         expectTypeOf(result2.body).toMatchObjectType<z.infer<typeof UserSchema>>();
+         expectTypeOf(result2.body).toMatchObjectType<
+            z.infer<typeof UserSchema>
+         >();
       }
 
       expect(result1).toEqual({

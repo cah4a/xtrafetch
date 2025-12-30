@@ -1,6 +1,15 @@
 import { FetchMocker, MockServer } from "mentoss";
-import { beforeEach, describe, expect, it } from "vitest";
-import { baseUrl, bearer, headers, statusCodes, xtraFetch } from "..";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+   baseUrl,
+   bearer,
+   eventListener,
+   headers,
+   limiter,
+   stats,
+   statusCodes,
+   xtraFetch,
+} from "..";
 
 function createMocker() {
    const server = new MockServer("https://api.example.com");
@@ -158,5 +167,71 @@ describe("middleware", () => {
          error: null,
          body: { userId: 1 },
       });
+   });
+});
+
+describe("event system", () => {
+   it("eventListener receives events from middleware", async () => {
+      const limiterStateHandler = vi.fn();
+      const limiterWaitedHandler = vi.fn();
+
+      // eventListener must come AFTER limiter in the chain
+      // because .with() wraps in reverse order (last runs first)
+      const { fetch } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(limiter({ requestsPerSecond: 10 }))
+         .with(
+            eventListener({
+               "limiter:state": limiterStateHandler,
+               "limiter:waited": limiterWaitedHandler,
+            }),
+         );
+
+      await fetch("/");
+
+      // Should have received limiter:state events
+      expect(limiterStateHandler).toHaveBeenCalled();
+      expect(limiterStateHandler.mock.calls[0][0]).toHaveProperty("capacity");
+      expect(limiterStateHandler.mock.calls[0][0]).toHaveProperty(
+         "queueLength",
+      );
+   });
+
+   it("stats middleware collects limiter events", async () => {
+      const [statsMiddleware, getStats] = stats();
+
+      // stats must come AFTER limiter in the chain
+      const { fetch } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(limiter({ requestsPerSecond: 10 }))
+         .with(statsMiddleware);
+
+      await fetch("/");
+
+      const clientStats = getStats();
+      expect(clientStats.limiter).toBeDefined();
+      expect(clientStats.limiter?.currentCapacity).toBeDefined();
+   });
+
+   it("events bubble up through composed middleware", async () => {
+      const allEvents: Array<{ event: string; data: unknown }> = [];
+
+      // eventListener must come AFTER the nested middleware
+      const { fetch } = xtraFetch(mocker.fetch)
+         .with(baseUrl("https://api.example.com"))
+         .with(
+            baseUrl("", limiter({ requestsPerSecond: 10 })), // nested middleware
+         )
+         .with(
+            eventListener({
+               "limiter:state": (data) =>
+                  allEvents.push({ event: "limiter:state", data }),
+            }),
+         );
+
+      await fetch("/");
+
+      // Events from nested limiter should bubble up
+      expect(allEvents.some((e) => e.event === "limiter:state")).toBe(true);
    });
 });

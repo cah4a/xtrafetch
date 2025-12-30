@@ -6,6 +6,11 @@ import type {
    XtraResponse,
 } from "./types";
 
+/**
+ * No-op emit function used as default when no event listeners are registered.
+ */
+const noopEmit: XtraFetchContext<unknown>["emit"] = () => {};
+
 export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
    // Base executor that performs the actual fetch and parses response
    const baseExecutor = async (
@@ -79,21 +84,74 @@ export function createClient<T, C = object>(
             parsers: ResponseParser[] = [],
          ): Promise<NewOut> => {
             // Create context for the middleware with next pointing to the underlying executor
+            // Use getters/setters so emit modifications propagate through the chain
             const middlewareCtx: XtraFetchContext<T> = {
-               url: ctx.url,
-               method: ctx.method,
-               headers: ctx.headers,
-               body: ctx.body,
+               get url() {
+                  return ctx.url;
+               },
+               set url(value: string) {
+                  ctx.url = value;
+               },
+               get method() {
+                  return ctx.method;
+               },
+               set method(value: string) {
+                  ctx.method = value;
+               },
+               get headers() {
+                  return ctx.headers;
+               },
+               set headers(value: Record<string, string>) {
+                  ctx.headers = value;
+               },
+               get body() {
+                  return ctx.body;
+               },
+               set body(value: BodyInit | undefined) {
+                  ctx.body = value;
+               },
+               get emit() {
+                  return ctx.emit;
+               },
+               set emit(value) {
+                  ctx.emit = value;
+               },
                next: (parser?: ResponseParser) => {
                   // Accumulate parsers as we go down the chain
                   const nextParsers = parser ? [...parsers, parser] : parsers;
 
                   // When middleware calls next(), use the current state of middlewareCtx
                   const innerCtx: XtraFetchContext<T> = {
-                     url: middlewareCtx.url,
-                     method: middlewareCtx.method,
-                     headers: middlewareCtx.headers,
-                     body: middlewareCtx.body,
+                     get url() {
+                        return middlewareCtx.url;
+                     },
+                     set url(value: string) {
+                        middlewareCtx.url = value;
+                     },
+                     get method() {
+                        return middlewareCtx.method;
+                     },
+                     set method(value: string) {
+                        middlewareCtx.method = value;
+                     },
+                     get headers() {
+                        return middlewareCtx.headers;
+                     },
+                     set headers(value: Record<string, string>) {
+                        middlewareCtx.headers = value;
+                     },
+                     get body() {
+                        return middlewareCtx.body;
+                     },
+                     set body(value: BodyInit | undefined) {
+                        middlewareCtx.body = value;
+                     },
+                     get emit() {
+                        return middlewareCtx.emit;
+                     },
+                     set emit(value) {
+                        middlewareCtx.emit = value;
+                     },
                      next: () => {
                         throw new Error(
                            "Cannot call next() from base executor",
@@ -143,6 +201,7 @@ function buildContext<T>(
       ctx: XtraFetchContext<T>,
       parsers?: ResponseParser[],
    ) => Promise<T>,
+   emit: XtraFetchContext<T>["emit"] = noopEmit,
 ): XtraFetchContext<T> {
    const method = options?.method || "GET";
    const headers: Record<string, string> = {
@@ -169,6 +228,7 @@ function buildContext<T>(
       method,
       headers,
       body: options?.body ?? undefined,
+      emit,
       next: (parser?: ResponseParser) => executor(ctx, parser ? [parser] : []),
    };
 
