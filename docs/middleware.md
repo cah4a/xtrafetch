@@ -93,19 +93,6 @@ Registers per-event callbacks. Each handler runs synchronously when its event is
 
 Handlers are typed against `XtraFetchEvents`; only registered events are observable. Unregistered events pass through silently.
 
-## `stats()`
-
-Returns a tuple `[middleware, getStats]`.
-
-The middleware aggregates events into a `ClientStats` snapshot, covering:
-
-- Counters: total/successful/failed requests, retries, network/server/client errors.
-- Inflight gauge.
-- Rolling average of request duration.
-- Optional limiter section (capacity, queue length, total wait time) populated only if a `limiter()` middleware emits.
-
-`getStats()` returns a shallow copy of the current `ClientStats`. Calls are independent of the request lifecycle.
-
 ## Event vocabulary
 
 The following events are part of the public contract; middlewares may emit them, listeners may consume them:

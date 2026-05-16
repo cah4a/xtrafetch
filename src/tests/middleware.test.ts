@@ -6,7 +6,6 @@ import {
    eventListener,
    headers,
    limiter,
-   stats,
    statusCodes,
    xtraFetch,
 } from "..";
@@ -195,22 +194,6 @@ describe("event system", () => {
       expect(limiterStateHandler.mock.calls[0][0]).toHaveProperty(
          "queueLength",
       );
-   });
-
-   it("stats middleware collects limiter events", async () => {
-      const [statsMiddleware, getStats] = stats();
-
-      // stats must come AFTER limiter in the chain
-      const { fetch } = xtraFetch(mocker.fetch)
-         .with(baseUrl("https://api.example.com"))
-         .with(limiter({ requestsPerSecond: 10 }))
-         .with(statsMiddleware);
-
-      await fetch("/");
-
-      const clientStats = getStats();
-      expect(clientStats.limiter).toBeDefined();
-      expect(clientStats.limiter?.currentCapacity).toBeDefined();
    });
 
    it("events bubble up through composed middleware", async () => {
