@@ -42,6 +42,7 @@ export type XtraFetchContext<T> = {
    method: string;
    headers: Record<string, string>;
    body?: BodyInit;
+   readonly init?: Readonly<Omit<RequestInit, "method" | "headers" | "body">>;
    next: (parser?: ResponseParser) => Promise<T>;
 };
 

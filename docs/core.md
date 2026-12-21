@@ -6,6 +6,7 @@ The xtrafetch core defines the runtime shape: a fetch client, a chain of middlew
 
 - A single entry point — `xtraFetch()` — that produces a default client wrapping the platform `fetch`.
 - A `.with(...)` mechanism for stacking middlewares, each potentially transforming the response type and contributing methods to the client object.
+- A saga can choose a middleware branch for each request.
 - A normalized response shape — `XtraResponse<T, E>` — used by every layer in the library.
 - A context object passed to middleware, carrying mutable request fields and a `next()` continuation.
 - An optional response parser mechanism that middlewares can register without owning the network call.
@@ -57,7 +58,7 @@ A parser receives the raw `Response` and decides whether it can handle it (typic
 ## Middleware
 
 ```ts
-type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = object> =
+type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = undefined> =
   ((ctx: XtraFetchContext<TIn>) => MaybePromise<TOut>) & {
     __createClient?: (baseFetch) => TClient;
   };
@@ -80,23 +81,72 @@ type XtraFetchContext<T> = {
   method: string;
   headers: Record<string, string>;
   body?: BodyInit;
+  readonly init?: Readonly<Omit<RequestInit, "method" | "headers" | "body">>;
   next: (parser?: ResponseParser) => Promise<T>;
 };
 ```
 
-The context is shared by reference through the chain via getters/setters: a mutation by a middleware is visible to middlewares both above (after `next()` returns) and below. There is one logical context per request invocation.
+Middleware in the same chain shares a request context. Changes are visible both before and after `next()` returns. Each call to a saga branch gets a fresh context.
+
+`ctx.init` holds the remaining fetch options, including `signal`. The client passes these options to the transport together with the current method, headers and body.
 
 ### `.with()` composition
 
 ```ts
-fetch.with(middlewareA, ...applyAfter);
+xtraFetch().with(middlewareA, middlewareB);
 ```
 
-- `middlewareA` becomes the outermost wrapper of the chain (it sees the request first, the response last). Its output type becomes the new chain's response type.
-- `applyAfter` (variadic) are applied sequentially after `middlewareA`, each receiving the result type of the previous step. They do not change the response type relative to `middlewareA`.
-- Client methods from each middleware's `__createClient` are merged into the cumulative `client` object.
+- Each middleware wraps the previous chain. In this example, `middlewareB` sees the request first and the response last.
+- The first middleware in a call can change the response type. Additional middleware in that call must preserve it.
+- Client methods use the fetch function available when their middleware was added.
 
-`.with()` returns a new `XtraFetch` instance; the original is not mutated.
+`.with()` returns a new `XtraFetch` instance and leaves the original unchanged.
+
+## Sagas
+
+A saga selects a branch for each relative request. Pass the saga first, then one or more middleware functions. Put each endpoint's credentials inside its own `baseUrl()`.
+
+```ts
+const { fetch } = xtraFetch().with(
+   roundRobin(),
+   baseUrl("https://a.example", bearer(tokenA)),
+   baseUrl("https://b.example", bearer(tokenB)),
+);
+
+await fetch("/items");
+await fetch("/users");
+```
+
+| Saga | Selection rule |
+| --- | --- |
+| `roundRobin()` | Visit each branch in order. Advance when a request starts. |
+| `leastBusy()` | Choose the branch with the fewest requests in flight. Rotate through ties. |
+
+With `leastBusy()`, a request counts until its branch finishes, including response parsing. If A and B are busy and B finishes first, the next request goes to B. Failures and cancellations release the branch when the call settles.
+
+- Each `.with(saga, ...branches)` call has independent state. Clients derived from that call share the same state.
+- Branches preserve the response type. Add `restApi()` in a subsequent `.with()` so its methods use the saga.
+- Absolute HTTP and HTTPS URLs skip the saga and its branch middleware. Shared middleware still runs.
+- Add `exponentialBackoff()` inside `baseUrl()` to retry on that endpoint. Add it after the saga to select again on each attempt.
+
+### Custom sagas
+
+The client calls `createFetch` once per registration. Each branch is a fetch function that runs its own middleware and the chain registered before the saga. A branch call does not enter the same saga again.
+
+```ts
+const probeBeforeFetch: Saga = {
+   createFetch([send]) {
+      return async (url, options) => {
+         await send("/health", { method: "HEAD", signal: options?.signal });
+         return send(url, options);
+      };
+   },
+};
+
+xtraFetch().with(probeBeforeFetch, baseUrl("https://a.example"));
+```
+
+The probe has its own options. Forward the original `options` to preserve the caller's request and response parsers.
 
 ## Headers handling
 
@@ -104,12 +154,10 @@ When a request is initiated, `headers` is normalized to a plain `Record<string, 
 
 ## Composition guarantees
 
-- A single request flows through middlewares **in registration order on the way down**, and **in reverse on the way back up** (standard onion model).
 - Each middleware sees one `next()` call by default; calling `next()` multiple times re-runs the downstream chain (legitimate use: retries).
 - Mutations to context fields persist for the rest of the request and across retry loops within the same context.
 
 ## Out of scope (current)
 
-- **Cancellation / `AbortSignal`** is not currently part of the public middleware contract. Native fetch cancellation can be threaded through `RequestInit`, but no middleware-level hook exists.
 - **Streaming responses.** The current parsers are all "consume the body fully"; streaming is not modeled.
 - **Per-request configuration overrides** of middleware options (e.g. "skip retries for this call"). Configuration is fixed at `.with()` time.

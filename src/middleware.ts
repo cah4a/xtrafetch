@@ -52,6 +52,7 @@ function withNext<T>(
       set body(value: BodyInit | undefined) {
          ctx.body = value;
       },
+      init: ctx.init,
       next,
    };
 }

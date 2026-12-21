@@ -5,6 +5,7 @@ import type {
    XtraFetchMiddleWare,
    XtraResponse,
 } from "./types";
+import { joinBaseUrl } from "./url";
 
 export function bearer<T = XtraResponse>(
    token: () => MaybePromise<string>,
@@ -19,7 +20,6 @@ export function bearer<T = XtraResponse>(
 
       let result = await ctx.next();
 
-      // If we have a refresh function and got a 401, try to refresh and retry
       if (refresh && isUnauthorizedResponse(result)) {
          await refresh();
          const newToken = await token();
@@ -35,13 +35,16 @@ export function bearer<T = XtraResponse>(
 }
 
 function isUnauthorizedResponse(result: unknown): boolean {
-   if (typeof result === "object" && result !== null) {
-      const r = result as XtraResponse;
-      if (r.error && typeof r.error === "object" && "status" in r.error) {
-         return (r.error as { status: number }).status === 401;
-      }
+   const error = responseError(result);
+   return error !== undefined && "status" in error && error.status === 401;
+}
+
+function responseError(result: unknown): object | undefined {
+   if (typeof result !== "object" || result === null || !("error" in result)) {
+      return undefined;
    }
-   return false;
+   const { error } = result;
+   return typeof error === "object" && error !== null ? error : undefined;
 }
 
 export function baseUrl<T = XtraResponse>(
@@ -49,17 +52,12 @@ export function baseUrl<T = XtraResponse>(
    ...middleware: XtraFetchMiddleWare<T>[]
 ): XtraFetchMiddleWare<T> {
    return async (ctx: XtraFetchContext<T>): Promise<T> => {
-      const fullUrl = ctx.url.startsWith("http")
-         ? ctx.url
-         : `${basePath}${ctx.url}`;
-      ctx.url = fullUrl;
+      ctx.url = joinBaseUrl(basePath, ctx.url);
 
-      // If no additional middleware, just call next
       if (middleware.length === 0) {
          return ctx.next();
       }
 
-      // Compose middleware chain
       return composeMiddleware(middleware, ctx);
    };
 }
@@ -166,30 +164,29 @@ export function exponentialBackoff<T = XtraResponse>(
    } = options;
 
    return async (ctx: XtraFetchContext<T>): Promise<T> => {
+      const signal = ctx.init?.signal;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
+         const lastAttempt = attempt >= maxRetries;
+         const delay = calculateDelay(attempt + 1, initialDelay, maxDelay);
          try {
             const result = await ctx.next();
-
-            // Check if we should retry based on the result
-            if (attempt < maxRetries && shouldRetry(result)) {
-               const delay = calculateDelay(
-                  attempt + 1,
-                  initialDelay,
-                  maxDelay,
-               );
-
-               await sleep(delay);
-               continue;
+            if (lastAttempt || signal?.aborted || !shouldRetry(result)) {
+               return result;
             }
 
-            return result;
+            await sleep(delay, signal);
+            if (signal?.aborted) {
+               return result;
+            }
          } catch (error) {
-            if (attempt >= maxRetries) {
+            if (lastAttempt) {
                throw error;
             }
 
-            const delay = calculateDelay(attempt + 1, initialDelay, maxDelay);
-            await sleep(delay);
+            await sleep(delay, signal);
+            if (signal?.aborted) {
+               throw error;
+            }
          }
       }
 
@@ -198,21 +195,15 @@ export function exponentialBackoff<T = XtraResponse>(
 }
 
 function defaultShouldRetry(result: unknown): boolean {
-   if (typeof result === "object" && result !== null) {
-      const r = result as XtraResponse;
-      if (r.error) {
-         // Retry on network errors (Error objects without status)
-         if (r.error instanceof Error && !("status" in r.error)) {
-            return true;
-         }
-         // Retry on 5xx errors and 429 (Too Many Requests)
-         if (typeof r.error === "object" && "status" in r.error) {
-            const status = (r.error as { status: number }).status;
-            return status >= 500 || status === 429;
-         }
-      }
+   const error = responseError(result);
+   if (error === undefined) {
+      return false;
    }
-   return false;
+   if (!("status" in error)) {
+      return error instanceof Error;
+   }
+   const { status } = error;
+   return typeof status === "number" && (status >= 500 || status === 429);
 }
 
 function calculateDelay(
@@ -224,6 +215,20 @@ function calculateDelay(
    return Math.min(delay, maxDelay);
 }
 
-function sleep(ms: number): Promise<void> {
-   return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+   return new Promise((resolve) => {
+      if (signal?.aborted) {
+         resolve();
+         return;
+      }
+
+      const timer = setTimeout(finish, ms);
+      signal?.addEventListener("abort", finish, { once: true });
+
+      function finish() {
+         clearTimeout(timer);
+         signal?.removeEventListener("abort", finish);
+         resolve();
+      }
+   });
 }

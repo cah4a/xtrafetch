@@ -9,19 +9,12 @@ import type {
    XtraFetchMiddleWare,
    XtraResponse,
 } from "./types";
+import { isHttpUrl } from "./url";
 
 export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
-   // Base executor that performs the actual fetch and parses response
-   const baseExecutor = async (
-      ctx: XtraFetchContext<XtraResponse>,
-      parsers: ResponseParser[] = [],
-   ): Promise<XtraResponse> => {
+   const baseExecutor: Executor<XtraResponse> = async (ctx, parsers = []) => {
       try {
-         const response = await fetchFn(ctx.url, {
-            method: ctx.method,
-            headers: ctx.headers,
-            body: ctx.body,
-         });
+         const response = await fetchFn(ctx.url, requestOptions(ctx));
 
          if (!response.ok) {
             const body = await parseResponseBody(response);
@@ -31,7 +24,6 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
             };
          }
 
-         // Try custom parsers in reverse order (last added first)
          for (let i = parsers.length - 1; i >= 0; i--) {
             const result = await parsers[i](response);
             if (result.handled) {
@@ -42,7 +34,6 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
             }
          }
 
-         // Fall back to default parsing
          const body = await parseResponseBody(response);
          return {
             error: null,
@@ -105,9 +96,9 @@ export function createClient<T>(
 }
 
 function createFetch<T>(executor: Executor<T>): SagaFetch<T> {
-   return (url, options) => {
+   return (url, { parsers = [], ...options } = {}) => {
       const ctx = buildContext<T>(url, options, executor);
-      return executor(ctx, options?.parsers ?? []);
+      return executor(ctx, parsers);
    };
 }
 
@@ -121,53 +112,62 @@ function wrapSaga<T>(executor: Executor<T>, ...args: SagaArgs<T>): Executor<T> {
       if (middleware.__createClient) {
          throw new TypeError("Apply client generators after the saga");
       }
-      return createFetch(wrapMiddleware(executor, middleware));
+      const wrapped = wrapMiddleware(executor, middleware);
+      return createFetch(routeRelative(executor, wrapped));
    };
    const fetch = saga.createFetch([branch(first), ...others.map(branch)]);
 
+   return routeRelative(executor, async (ctx, parsers) =>
+      fetch(ctx.url, { ...requestOptions(ctx), parsers }),
+   );
+}
+
+function routeRelative<T>(
+   direct: Executor<T>,
+   routed: Executor<T>,
+): Executor<T> {
    return (ctx, parsers) => {
-      if (/^https?:/i.test(ctx.url)) {
-         return executor(ctx, parsers);
-      }
-      return fetch(ctx.url, {
-         method: ctx.method,
-         headers: ctx.headers,
-         body: ctx.body,
-         parsers,
-      });
+      const execute = isHttpUrl(ctx.url) ? direct : routed;
+      return execute(ctx, parsers);
+   };
+}
+
+function requestOptions(ctx: XtraFetchContext<unknown>): RequestInit {
+   return {
+      ...ctx.init,
+      method: ctx.method,
+      headers: ctx.headers,
+      body: ctx.body,
    };
 }
 
 function buildContext<T>(
    url: string,
-   options: RequestInit | undefined,
+   { method, headers: inputHeaders, body, ...init }: RequestInit,
    executor: Executor<T>,
 ): XtraFetchContext<T> {
-   const method = options?.method || "GET";
    const headers: Record<string, string> = {
       accept: "application/json,text/plain",
    };
 
-   if (options?.headers) {
-      const h = options.headers;
-      if (h instanceof Headers) {
-         h.forEach((value, key) => {
-            headers[key] = value;
-         });
-      } else if (Array.isArray(h)) {
-         for (const [key, value] of h) {
-            headers[key] = value;
-         }
-      } else {
-         Object.assign(headers, h);
+   if (inputHeaders instanceof Headers) {
+      inputHeaders.forEach((value, key) => {
+         headers[key] = value;
+      });
+   } else if (Array.isArray(inputHeaders)) {
+      for (const [key, value] of inputHeaders) {
+         headers[key] = value;
       }
+   } else {
+      Object.assign(headers, inputHeaders);
    }
 
    const ctx: XtraFetchContext<T> = {
       url,
-      method,
+      method: method || "GET",
       headers,
-      body: options?.body ?? undefined,
+      body: body ?? undefined,
+      init,
       next: (parser?: ResponseParser) => executor(ctx, parser ? [parser] : []),
    };
 

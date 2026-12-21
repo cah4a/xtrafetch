@@ -4,7 +4,7 @@ Behavior specification for the middlewares shipped in `basic.ts`. Each entry say
 
 ## `baseUrl(basePath, ...inner?)`
 
-Prefixes every request URL with `basePath`, unless the URL already starts with `http`.
+Joins a relative path to `basePath` with a slash. Both `items` and `/items` resolve to `https://a.example/api/items` when the base is `https://a.example/api/`. Absolute HTTP and HTTPS URLs keep their original value.
 
 - A subsequent middleware sees the rewritten `ctx.url`.
 - Optionally takes additional middlewares as variadic args; those run *under* `baseUrl` for the rest of the chain. This is sugar for grouping middlewares logically under a base URL.
@@ -52,6 +52,7 @@ Behavior:
 
 - For each attempt, calls `ctx.next()` once. If `shouldRetry(result)` is true and retries remain, waits `min(initialDelay * 2^attempt, maxDelay)` ms and retries.
 - Exceptions thrown by `ctx.next()` are treated as retryable until retries exhaust, then re-thrown.
+- Aborting the request stops retries. If the signal fires during the delay, the middleware returns the last result or rethrows the last exception.
 - Idempotency is the caller's responsibility — `exponentialBackoff` does not inspect method or body.
 
 ## Composition notes
