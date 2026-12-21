@@ -52,63 +52,9 @@ Behavior:
 
 - For each attempt, calls `ctx.next()` once. If `shouldRetry(result)` is true and retries remain, waits `min(initialDelay * 2^attempt, maxDelay)` ms and retries.
 - Exceptions thrown by `ctx.next()` are treated as retryable until retries exhaust, then re-thrown.
-- Emits `retry:attempt` before each backoff sleep, and `retry:exhausted` when giving up.
 - Idempotency is the caller's responsibility — `exponentialBackoff` does not inspect method or body.
-
-## `limiter(options)`
-
-Token-bucket rate limiter. Holds requests until a token is available.
-
-Options (at least one required):
-
-- `requestsPerSecond` — refill rate in tokens per second; bucket capacity equals this value.
-- `requestsPerMinute` — equivalent rate, normalized to per-second internally.
-
-Behavior:
-
-- Bucket starts full.
-- Tokens refill continuously at the configured rate, up to capacity.
-- Each request consumes one token. If none available, the request waits in FIFO order.
-- Emits `limiter:state` before and after acquiring a token (with current capacity and queue length), and `limiter:waited` if waiting took non-zero time.
-
-## `alternatives(chains, options?)`
-
-Routes each request to one of several middleware chains according to a strategy.
-
-Options:
-
-- `strategy` (default `"round-robin"`):
-  - `"round-robin"` — cycle through chains.
-  - `"least-loaded"` — pick the chain with the highest reported limiter capacity (favors least rate-limited backends).
-  - `"least-inflight"` — pick the chain with the fewest inflight requests.
-  - `"healthiest"` — pick the chain with the highest success rate (`successes / (successes + errors)`; empty stats count as 1.0).
-
-Each chain receives a context with a wrapped `emit` so that per-chain state (limiter capacity, inflight count, success/error counts) is tracked without leaking the routing detail to user listeners. The selected chain index is reported via `alternatives:selected`.
-
-Throws at construction time if `chains` is empty.
-
-## `eventListener(handlers)`
-
-Registers per-event callbacks. Each handler runs synchronously when its event is emitted somewhere downstream, before the event is proxied upward to any further listeners.
-
-Handlers are typed against `XtraFetchEvents`; only registered events are observable. Unregistered events pass through silently.
-
-## Event vocabulary
-
-The following events are part of the public contract; middlewares may emit them, listeners may consume them:
-
-- `request:start { url, method }`
-- `request:success { status, duration }`
-- `request:error { status?, networkError?, message }`
-- `retry:attempt { attempt, maxRetries, delay }`
-- `retry:exhausted { attempts }`
-- `limiter:state { capacity, queueLength }`
-- `limiter:waited { waitTime }`
-- `alternatives:selected { index, strategy }`
-
-Additional events may be added by new middlewares via TypeScript declaration merging on the `XtraFetchEvents` interface.
 
 ## Composition notes
 
-- All middlewares above are independent and composable in any order, though some combinations have implied precedence: rate limiting typically goes near the bottom (closest to network); retries typically wrap rate limiting (so backoff measures from after the limiter releases); `bearer` typically sits above `baseUrl` so the token applies to every endpoint.
-- `alternatives()` is the only middleware that *replaces* a portion of the downstream chain per request; everything else strictly wraps it.
+- All middlewares above are independent and composable in any order. `bearer` typically sits above `baseUrl` so the token applies to every endpoint.
+- Every middleware strictly wraps the downstream chain.

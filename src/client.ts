@@ -6,11 +6,6 @@ import type {
    XtraResponse,
 } from "./types";
 
-/**
- * No-op emit function used as default when no event listeners are registered.
- */
-const noopEmit: XtraFetchContext<unknown>["emit"] = () => {};
-
 export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
    // Base executor that performs the actual fetch and parses response
    const baseExecutor = async (
@@ -84,7 +79,6 @@ export function createClient<T, C = object>(
             parsers: ResponseParser[] = [],
          ): Promise<NewOut> => {
             // Create context for the middleware with next pointing to the underlying executor
-            // Use getters/setters so emit modifications propagate through the chain
             const middlewareCtx: XtraFetchContext<T> = {
                get url() {
                   return ctx.url;
@@ -109,12 +103,6 @@ export function createClient<T, C = object>(
                },
                set body(value: BodyInit | undefined) {
                   ctx.body = value;
-               },
-               get emit() {
-                  return ctx.emit;
-               },
-               set emit(value) {
-                  ctx.emit = value;
                },
                next: (parser?: ResponseParser) => {
                   // Accumulate parsers as we go down the chain
@@ -145,12 +133,6 @@ export function createClient<T, C = object>(
                      },
                      set body(value: BodyInit | undefined) {
                         middlewareCtx.body = value;
-                     },
-                     get emit() {
-                        return middlewareCtx.emit;
-                     },
-                     set emit(value) {
-                        middlewareCtx.emit = value;
                      },
                      next: () => {
                         throw new Error(
@@ -201,7 +183,6 @@ function buildContext<T>(
       ctx: XtraFetchContext<T>,
       parsers?: ResponseParser[],
    ) => Promise<T>,
-   emit: XtraFetchContext<T>["emit"] = noopEmit,
 ): XtraFetchContext<T> {
    const method = options?.method || "GET";
    const headers: Record<string, string> = {
@@ -228,7 +209,6 @@ function buildContext<T>(
       method,
       headers,
       body: options?.body ?? undefined,
-      emit,
       next: (parser?: ResponseParser) => executor(ctx, parser ? [parser] : []),
    };
 

@@ -42,7 +42,7 @@ Each definition key becomes a method on `client`:
 - Parameters and arity flow from the user-supplied function.
 - Return type is `Promise<XtraResponse<Result, XtraResponseError>>`, where `Result` is the inferred output of `schema` if present, otherwise `unknown`.
 
-The method invokes the full upstream middleware chain via the underlying `fetch`, so all middlewares above (`baseUrl`, `bearer`, `limiter`, `exponentialBackoff`, etc.) apply.
+The method invokes the full upstream middleware chain via the underlying `fetch`, so all middlewares above (`baseUrl`, `bearer`, `exponentialBackoff`, etc.) apply.
 
 ## Result handling
 

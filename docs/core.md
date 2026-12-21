@@ -7,7 +7,7 @@ The xtrafetch core defines the runtime shape: a fetch client, a chain of middlew
 - A single entry point — `xtraFetch()` — that produces a default client wrapping the platform `fetch`.
 - A `.with(...)` mechanism for stacking middlewares, each potentially transforming the response type and contributing methods to the client object.
 - A normalized response shape — `XtraResponse<T, E>` — used by every layer in the library.
-- A context object passed to middleware, carrying mutable request fields, an event emitter, and a `next()` continuation.
+- A context object passed to middleware, carrying mutable request fields and a `next()` continuation.
 - An optional response parser mechanism that middlewares can register without owning the network call.
 
 ## The client
@@ -66,7 +66,6 @@ type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = object> =
 Each middleware is a function that receives a context and returns the response. Middlewares may:
 
 - **Mutate context fields** (`url`, `method`, `headers`, `body`) before calling `ctx.next()`.
-- **Replace `ctx.emit`** to intercept events from downstream middlewares.
 - **Call `ctx.next(parser?)`** to invoke the rest of the chain, optionally adding a parser.
 - **Inspect / transform the result** of `ctx.next()` before returning.
 - **Skip `ctx.next()`** entirely (e.g. short-circuit with a cached response).
@@ -81,7 +80,6 @@ type XtraFetchContext<T> = {
   method: string;
   headers: Record<string, string>;
   body?: BodyInit;
-  emit: <K extends keyof XtraFetchEvents>(event: K, data: XtraFetchEvents[K]) => void;
   next: (parser?: ResponseParser) => Promise<T>;
 };
 ```
@@ -99,18 +97,6 @@ fetch.with(middlewareA, ...applyAfter);
 - Client methods from each middleware's `__createClient` are merged into the cumulative `client` object.
 
 `.with()` returns a new `XtraFetch` instance; the original is not mutated.
-
-## Events
-
-Middlewares communicate observable lifecycle facts via `ctx.emit(eventName, data)`. The `XtraFetchEvents` interface is extended by each middleware via TypeScript declaration merging, so the emitter is strongly typed.
-
-Event flow:
-
-- When a middleware replaces `ctx.emit`, it observes events emitted by downstream middlewares before optionally proxying them upward.
-- Events are best-effort and one-way; emit is fire-and-forget.
-- Events do not cross request boundaries except by user code (e.g. an event listener middleware that aggregates).
-
-No event is required for correctness — they are observation hooks. Middlewares that need to influence behavior do so via context mutation or by wrapping `ctx.next()`.
 
 ## Headers handling
 

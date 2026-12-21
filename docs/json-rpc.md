@@ -153,7 +153,7 @@ When `autoBatch` is omitted, awaiting a call dispatches immediately as a single 
 
 `jsonRpc()` is a middleware, applied via `.with()` like any other. It interacts with the rest of the chain identically to `restApi()`:
 
-- Requests pass through all middlewares above it (e.g. `baseUrl()`, `limiter()`, `exponentialBackoff()`, headers, auth).
+- Requests pass through all middlewares above it (e.g. `baseUrl()`, `exponentialBackoff()`, headers, auth).
 - A single `jsonRpc()` instance owns one endpoint URL, one id sequence, and one auto-batch queue. Multiple `jsonRpc()` middlewares can be composed onto the same client; each manages its own queue and ids.
 
 ## Out of scope (deferred)

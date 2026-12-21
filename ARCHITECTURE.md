@@ -176,7 +176,6 @@ const api2 = api1.with(middleware2);
 - Middleware execution logic
 - JSON-RPC method generation
 - REST API method generation
-- Rate limiting implementation
 - Retry/backoff implementation
 - Request/response transformation
 
