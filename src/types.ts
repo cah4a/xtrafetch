@@ -45,11 +45,22 @@ export type XtraFetchContext<T> = {
    next: (parser?: ResponseParser) => Promise<T>;
 };
 
+export type SagaFetch<T> = (
+   url: string,
+   options?: RequestInit & { parsers?: ResponseParser[] },
+) => Promise<T>;
+
+export type Saga = {
+   createFetch<T>(
+      branches: readonly [SagaFetch<T>, ...SagaFetch<T>[]],
+   ): SagaFetch<T>;
+};
+
 /**
  * Middleware function type with optional client contribution.
  * TClient allows middleware to contribute methods to the client object.
  */
-export type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = object> = ((
+export type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = undefined> = ((
    ctx: XtraFetchContext<TIn>,
 ) => MaybePromise<TOut>) & {
    /**
@@ -61,15 +72,24 @@ export type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = object> = ((
    ) => TClient;
 };
 
+export type MiddlewareArgs<TIn, TOut, TClient = object> = [
+   middleware: XtraFetchMiddleWare<TIn, TOut, TClient | undefined>,
+   ...others: XtraFetchMiddleWare<TOut, TOut, object | undefined>[],
+];
+
 export type XtraFetch<TOut = unknown, Client = object> = {
    fetch: (url: string, options?: RequestInit) => Promise<TOut>;
    client: Client;
+   with(
+      first: Saga | XtraFetchMiddleWare<TOut>,
+      second: XtraFetchMiddleWare<TOut>,
+      ...others: XtraFetchMiddleWare<TOut>[]
+   ): XtraFetch<TOut, Client>;
    /**
     * Apply middleware to the fetch chain.
     * If middleware has __createClient, its methods are merged into client.
     */
-   with<NewOut = TOut, NewClient = object>(
-      middleware: XtraFetchMiddleWare<TOut, NewOut, NewClient>,
-      ...applyMiddleware: XtraFetchMiddleWare<NewOut>[]
+   with<NewOut = TOut, NewClient extends object = object>(
+      ...args: MiddlewareArgs<TOut, NewOut, NewClient>
    ): XtraFetch<NewOut, Client & NewClient>;
 };

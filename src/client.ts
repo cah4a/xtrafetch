@@ -1,5 +1,9 @@
+import { type Executor, wrapMiddleware } from "./middleware";
 import type {
+   MiddlewareArgs,
    ResponseParser,
+   Saga,
+   SagaFetch,
    XtraFetch,
    XtraFetchContext,
    XtraFetchMiddleWare,
@@ -46,7 +50,7 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
          };
       } catch (e) {
          return {
-            error: e as Error,
+            error: e instanceof Error ? e : new Error(String(e)),
             body: null,
          };
       }
@@ -55,134 +59,89 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
    return createClient<XtraResponse>(baseExecutor);
 }
 
-export function createClient<T, C = object>(
-   executor: (
-      ctx: XtraFetchContext<T>,
-      parsers?: ResponseParser[],
-   ) => Promise<T>,
-   clientObj: C = {} as C,
-): XtraFetch<T, C> {
-   const fetchFn = (url: string, options?: RequestInit) => {
+type SagaArgs<T> = [
+   saga: Saga,
+   first: XtraFetchMiddleWare<T>,
+   ...others: XtraFetchMiddleWare<T>[],
+];
+
+function isSaga<T, U>(
+   args: SagaArgs<T> | MiddlewareArgs<T, U>,
+): args is SagaArgs<T> {
+   return "createFetch" in args[0];
+}
+
+export function createClient<T>(executor: Executor<T>): XtraFetch<T>;
+export function createClient<T, C extends object>(
+   executor: Executor<T>,
+   client: C,
+): XtraFetch<T, C>;
+export function createClient<T>(
+   executor: Executor<T>,
+   client: object = {},
+): XtraFetch<T> {
+   function extend(...args: SagaArgs<T>): XtraFetch<T>;
+   function extend<U = T, C extends object = object>(
+      ...args: MiddlewareArgs<T, U, C>
+   ): XtraFetch<U, C>;
+   function extend<U>(
+      ...args: SagaArgs<T> | MiddlewareArgs<T, U>
+   ): XtraFetch<T> | XtraFetch<U> {
+      if (isSaga(args)) {
+         return createClient(wrapSaga(executor, ...args), client);
+      }
+
+      const [middleware, ...others] = args;
+      const wrapped = wrapMiddleware(executor, middleware);
+      const methods = middleware.__createClient?.(createFetch(wrapped));
+      let result = createClient(wrapped, { ...client, ...methods });
+      for (const other of others) {
+         result = result.with(other);
+      }
+      return result;
+   }
+
+   return { fetch: createFetch(executor), client, with: extend };
+}
+
+function createFetch<T>(executor: Executor<T>): SagaFetch<T> {
+   return (url, options) => {
       const ctx = buildContext<T>(url, options, executor);
-      return executor(ctx, []);
+      return executor(ctx, options?.parsers ?? []);
    };
+}
 
-   return {
-      fetch: fetchFn,
-      client: clientObj,
-      with<NewOut = T, NewClient = object>(
-         middleware: XtraFetchMiddleWare<T, NewOut, NewClient>,
-         ...applyMiddleware: XtraFetchMiddleWare<NewOut>[]
-      ): XtraFetch<NewOut, C & NewClient> {
-         const wrappedExecutor = async (
-            ctx: XtraFetchContext<NewOut>,
-            parsers: ResponseParser[] = [],
-         ): Promise<NewOut> => {
-            // Create context for the middleware with next pointing to the underlying executor
-            const middlewareCtx: XtraFetchContext<T> = {
-               get url() {
-                  return ctx.url;
-               },
-               set url(value: string) {
-                  ctx.url = value;
-               },
-               get method() {
-                  return ctx.method;
-               },
-               set method(value: string) {
-                  ctx.method = value;
-               },
-               get headers() {
-                  return ctx.headers;
-               },
-               set headers(value: Record<string, string>) {
-                  ctx.headers = value;
-               },
-               get body() {
-                  return ctx.body;
-               },
-               set body(value: BodyInit | undefined) {
-                  ctx.body = value;
-               },
-               next: (parser?: ResponseParser) => {
-                  // Accumulate parsers as we go down the chain
-                  const nextParsers = parser ? [...parsers, parser] : parsers;
+function wrapSaga<T>(executor: Executor<T>, ...args: SagaArgs<T>): Executor<T> {
+   const [saga, first, ...others] = args;
+   if (first === undefined) {
+      throw new TypeError("A saga requires at least one branch");
+   }
 
-                  // When middleware calls next(), use the current state of middlewareCtx
-                  const innerCtx: XtraFetchContext<T> = {
-                     get url() {
-                        return middlewareCtx.url;
-                     },
-                     set url(value: string) {
-                        middlewareCtx.url = value;
-                     },
-                     get method() {
-                        return middlewareCtx.method;
-                     },
-                     set method(value: string) {
-                        middlewareCtx.method = value;
-                     },
-                     get headers() {
-                        return middlewareCtx.headers;
-                     },
-                     set headers(value: Record<string, string>) {
-                        middlewareCtx.headers = value;
-                     },
-                     get body() {
-                        return middlewareCtx.body;
-                     },
-                     set body(value: BodyInit | undefined) {
-                        middlewareCtx.body = value;
-                     },
-                     next: () => {
-                        throw new Error(
-                           "Cannot call next() from base executor",
-                        );
-                     },
-                  };
-                  return executor(innerCtx, nextParsers);
-               },
-            };
+   const branch = (middleware: XtraFetchMiddleWare<T>) => {
+      if (middleware.__createClient) {
+         throw new TypeError("Apply client generators after the saga");
+      }
+      return createFetch(wrapMiddleware(executor, middleware));
+   };
+   const fetch = saga.createFetch([branch(first), ...others.map(branch)]);
 
-            return middleware(middlewareCtx);
-         };
-
-         // Build the new fetch function for this middleware chain
-         const newFetchFn = (url: string, options?: RequestInit) => {
-            const ctx = buildContext<NewOut>(url, options, wrappedExecutor);
-            return wrappedExecutor(ctx, []);
-         };
-
-         // If middleware has __createClient, call it to get client methods
-         // Otherwise, use empty object (NewClient defaults to object)
-         const newClientMethods =
-            middleware.__createClient?.(newFetchFn) ?? ({} as NewClient);
-
-         // Merge existing client with new client methods
-         const mergedClient = { ...clientObj, ...newClientMethods } as C &
-            NewClient;
-
-         let client = createClient<NewOut, C & NewClient>(
-            wrappedExecutor,
-            mergedClient,
-         );
-
-         for (const mw of applyMiddleware) {
-            client = client.with(mw);
-         }
-
-         return client;
-      },
+   return (ctx, parsers) => {
+      if (/^https?:/i.test(ctx.url)) {
+         return executor(ctx, parsers);
+      }
+      return fetch(ctx.url, {
+         method: ctx.method,
+         headers: ctx.headers,
+         body: ctx.body,
+         parsers,
+      });
    };
 }
 
 function buildContext<T>(
    url: string,
    options: RequestInit | undefined,
-   executor: (
-      ctx: XtraFetchContext<T>,
-      parsers?: ResponseParser[],
-   ) => Promise<T>,
+   executor: Executor<T>,
 ): XtraFetchContext<T> {
    const method = options?.method || "GET";
    const headers: Record<string, string> = {

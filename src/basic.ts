@@ -1,3 +1,4 @@
+import { composeMiddleware } from "./middleware";
 import type {
    MaybePromise,
    XtraFetchContext,
@@ -5,7 +6,7 @@ import type {
    XtraResponse,
 } from "./types";
 
-export function bearer<T>(
+export function bearer<T = XtraResponse>(
    token: () => MaybePromise<string>,
    refresh?: () => MaybePromise<void>,
 ): XtraFetchMiddleWare<T> {
@@ -43,7 +44,7 @@ function isUnauthorizedResponse(result: unknown): boolean {
    return false;
 }
 
-export function baseUrl<T>(
+export function baseUrl<T = XtraResponse>(
    basePath: string,
    ...middleware: XtraFetchMiddleWare<T>[]
 ): XtraFetchMiddleWare<T> {
@@ -63,58 +64,9 @@ export function baseUrl<T>(
    };
 }
 
-/**
- * Compose multiple middleware into a single execution chain
- */
-function composeMiddleware<T>(
-   middleware: XtraFetchMiddleWare<T>[],
-   ctx: XtraFetchContext<T>,
-): Promise<T> {
-   let index = 0;
-
-   const dispatch = async (): Promise<T> => {
-      if (index >= middleware.length) {
-         // All middleware executed, call the original next
-         return ctx.next();
-      }
-
-      const currentMiddleware = middleware[index++];
-      // Share the same context object so mutations are visible
-      const middlewareCtx: XtraFetchContext<T> = {
-         get url() {
-            return ctx.url;
-         },
-         set url(value: string) {
-            ctx.url = value;
-         },
-         get method() {
-            return ctx.method;
-         },
-         set method(value: string) {
-            ctx.method = value;
-         },
-         get headers() {
-            return ctx.headers;
-         },
-         set headers(value: Record<string, string>) {
-            ctx.headers = value;
-         },
-         get body() {
-            return ctx.body;
-         },
-         set body(value: BodyInit | undefined) {
-            ctx.body = value;
-         },
-         next: dispatch,
-      };
-
-      return currentMiddleware(middlewareCtx);
-   };
-
-   return dispatch();
-}
-
-export function headers<T>(headersInit: HeadersInit): XtraFetchMiddleWare<T> {
+export function headers<T = XtraResponse>(
+   headersInit: HeadersInit,
+): XtraFetchMiddleWare<T> {
    const additionalHeaders: Record<string, string> = {};
 
    if (headersInit instanceof Headers) {
@@ -203,7 +155,7 @@ export type ExponentialBackoffOptions = {
    shouldRetry?: (error: unknown) => boolean;
 };
 
-export function exponentialBackoff<T>(
+export function exponentialBackoff<T = XtraResponse>(
    options: ExponentialBackoffOptions = {},
 ): XtraFetchMiddleWare<T> {
    const {
