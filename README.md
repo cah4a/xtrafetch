@@ -1,0 +1,214 @@
+# xtrafetch
+
+## Extremely composable fetch. Typed.
+
+`fetch` gives you a `Response` and leaves the rest to you. xtrafetch is the rest.
+Each `.with()` adds one concern: a base URL, a token, retries, routing across several servers.
+Each step updates the type of the client. At the end of the chain, `client.getUser(42)` returns
+`{ success, error, body }`, and your schema sets the type of `body`.
+
+```ts
+import {
+   baseUrl,
+   bearer,
+   exponentialBackoff,
+   failover,
+   method,
+   restApi,
+   when,
+   xtraFetch,
+} from "xtrafetch";
+import { z } from "zod";
+
+const User = z.object({ id: z.number(), name: z.string() });
+
+const { client } = xtraFetch()
+   // Read from the EU server. If it fails, read from the US server.
+   .with(
+      failover(),
+      baseUrl("https://eu.api.example", bearer(getEuToken)),
+      baseUrl("https://us.api.example", bearer(getUsToken)),
+   )
+   // Retry failed GET requests.
+   .with(when(method("GET"), exponentialBackoff()))
+   // Add a typed method. `User` validates the response body.
+   .with(
+      restApi({
+         getUser: (id: number) => ({
+            method: "GET",
+            path: `/users/${id}`,
+            schema: User,
+         }),
+      }),
+   );
+
+const user = await client.getUser(42);
+if (user.success) {
+   console.log(user.body.name);
+}
+```
+
+## Features
+
+- **Errors are values.** HTTP errors, network errors, validation failures and JSON-RPC errors arrive
+  in `error`. Check `success`, then read `body` or `error`.
+- **Types come from the chain.** A middleware can change the response type. `restApi()` and
+  `jsonRpc()` add typed methods to `client`.
+- **Middleware for selected requests.** `when()` applies middleware by HTTP method, path prefix,
+  server or your own function.
+- **Routing across endpoints.** 11 strategies select an endpoint for each request. Round-robin,
+  least-busy, failover and race are four of them.
+- **Validation with Standard Schema.** Use Zod or a different library that implements
+  [Standard Schema](https://standardschema.dev).
+
+## Quick start
+
+```ts
+import { baseUrl, xtraFetch } from "xtrafetch";
+
+const { fetch } = xtraFetch().with(baseUrl("https://api.example.com"));
+
+const result = await fetch("/users/42");
+
+if (result.success) {
+   console.log(result.body);
+} else if (result.error instanceof Error) {
+   console.log(result.error.message);
+} else if ("status" in result.error) {
+   console.log(result.error.status, result.error.body);
+}
+```
+
+| `success` | `error`            | `body`          | Cause                                                 |
+| --------- | ------------------ | --------------- | ----------------------------------------------------- |
+| `true`    | `null`             | The parsed body | The server returned a 2xx status.                     |
+| `false`   | `Error`            | `null`          | The network failed or the caller aborted the request. |
+| `false`   | `{ status, body }` | `null`          | The server returned a status outside 2xx.             |
+
+- xtrafetch parses the body as JSON if `content-type` includes `application/json`. Otherwise it
+  parses the body as text.
+- `xtraFetch()` uses `globalThis.fetch`. To replace it, pass your own function: `xtraFetch(myFetch)`.
+
+## Middleware
+
+| Middleware                     | Effect                                                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `baseUrl(base, ...inner)`      | Joins a relative URL to `base`. The `inner` middleware runs only for requests through this base.                  |
+| `headers(init)`                | Adds fixed headers to each request.                                                                               |
+| `bearer(token, refresh?)`      | Sets `authorization: Bearer <token>`. With `refresh`, an HTTP 401 triggers one refresh and one retry.             |
+| `statusCodes(...statuses)`     | Returns the listed non-2xx statuses as a success.                                                                 |
+| `parser(contentType, parseFn)` | Parses responses of that content type with `parseFn`. The return type of `parseFn` becomes the type of `body`.    |
+| `exponentialBackoff(options?)` | Retries network errors, HTTP 5xx and HTTP 429. Defaults: 3 retries, 1 s first delay, 30 s maximum delay.          |
+| `when(matcher, ...middleware)` | Runs the middleware only if `matcher` returns `true`. Matchers: `method()`, `prefix()`, `server()` or a function. |
+
+- In `.with(a, b)`, `b` sees the request first and the response last.
+- Each `.with()` returns a new client. The original client does not change.
+
+See [docs/middleware.md](docs/middleware.md) for the rules of each middleware.
+
+## Multiple endpoints
+
+A saga routes each request to one of several endpoints. Pass the saga first, then one middleware
+for each endpoint.
+
+```ts
+import { baseUrl, roundRobin, xtraFetch } from "xtrafetch";
+
+const { fetch } = xtraFetch().with(
+   roundRobin(),
+   baseUrl("https://a.example"),
+   baseUrl("https://b.example"),
+);
+
+await fetch("/items"); // https://a.example/items
+await fetch("/items"); // https://b.example/items
+```
+
+| Goal                                  | Sagas                                                             |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| Spread the load                       | `roundRobin()`, `random()`, `sticky()`, `leastBusy()`             |
+| Spread the load by weight             | `weightedRoundRobin()`, `weightedRandom()`, `weightedLeastBusy()` |
+| Avoid slow or failing endpoints       | `healthiest()`, `fastest()`                                       |
+| Use several endpoints for one request | `failover()`, `race()`                                            |
+
+- A request with an absolute HTTP or HTTPS URL skips the saga.
+- `failover()` and `race()` use several endpoints only for GET and HEAD requests without a body.
+  All other requests go to the first endpoint.
+
+See [docs/core.md](docs/core.md#sagas) for each strategy and for custom sagas.
+
+## Typed clients
+
+A generator adds typed methods to `client`. Register each generator in its own `.with()` call,
+after the middleware that its requests must use.
+
+| Generator                    | Methods on `client`                                                               | Details                              |
+| ---------------------------- | --------------------------------------------------------------------------------- | ------------------------------------ |
+| `restApi(methods, { path })` | One method for each HTTP request. Each returns `Promise<XtraResponse<T>>`.        | [docs/rest-api.md](docs/rest-api.md) |
+| `jsonRpc(methods, { path })` | One method for each JSON-RPC 2.0 procedure. Each returns a lazy `JsonRpcCall<T>`. | [docs/json-rpc.md](docs/json-rpc.md) |
+
+The example at the top of this page uses `restApi()`. The next example uses `jsonRpc()`.
+
+```ts
+import { baseUrl, jsonRpc, jsonRpcBatch, xtraFetch } from "xtrafetch";
+import { z } from "zod";
+
+const User = z.object({ id: z.number(), name: z.string() });
+
+const { client } = xtraFetch()
+   .with(baseUrl("https://api.example.com"))
+   .with(
+      jsonRpc(
+         {
+            getUser: (id: number) => ({
+               method: "users.get",
+               params: [id],
+               schema: User,
+            }),
+            getVersion: () => ({
+               method: "system.version",
+               schema: z.string(),
+            }),
+         },
+         { path: "/rpc" },
+      ),
+   );
+
+// One POST for one call.
+const user = await client.getUser(42);
+
+// One POST for two calls.
+const [profile, version] = await jsonRpcBatch([
+   client.getUser(7),
+   client.getVersion(),
+]);
+```
+
+To batch calls automatically, set the `autoBatch` option. See
+[docs/json-rpc.md](docs/json-rpc.md#automatic-batching).
+
+## Documentation
+
+| Document                                 | Content                                            |
+| ---------------------------------------- | -------------------------------------------------- |
+| [docs/core.md](docs/core.md)             | Client, response shape, middleware contract, sagas |
+| [docs/middleware.md](docs/middleware.md) | Built-in middleware and matchers                   |
+| [docs/rest-api.md](docs/rest-api.md)     | REST method definitions, paths and validation      |
+| [docs/json-rpc.md](docs/json-rpc.md)     | JSON-RPC method definitions, batching and errors   |
+| [ARCHITECTURE.md](ARCHITECTURE.md)       | Type system, file structure and design decisions   |
+
+## Development
+
+Requirements: [pnpm](https://pnpm.io) 10.23.0 and [Bun](https://bun.sh). Only `pnpm fix` needs Bun.
+
+| Command           | Action                                       |
+| ----------------- | -------------------------------------------- |
+| `pnpm install`    | Install the dependencies.                    |
+| `pnpm test`       | Run the tests one time.                      |
+| `pnpm test:watch` | Run the tests again after each change.       |
+| `pnpm lint`       | Check the code with Biome.                   |
+| `pnpm fix`        | Apply the Biome fixes, then check the types. |
+
+## License
+
+ISC
