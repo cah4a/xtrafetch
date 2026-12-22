@@ -1,6 +1,44 @@
 # Built-in Middleware — Design
 
-Behavior specification for the middlewares shipped in `basic.ts`. Each entry says what the middleware does and what guarantees it makes, not how it does it.
+Use `.with()` to add middleware to a client. Use `when()` to apply a group of middleware to selected requests.
+
+## Conditional middleware
+
+`when(matcher, ...middleware)` checks the current request each time the chain reaches it.
+If the matcher returns `true`, the group runs in the order supplied. Otherwise, the request skips the group and continues.
+
+| Matcher                          | What it checks                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `method("GET", "HEAD")`          | The HTTP method matches one of the names, ignoring case.                                                                                   |
+| `prefix("/private/", "/admin/")` | The URL path starts with one of the prefixes. The check is case-sensitive and ignores the query and fragment. A leading slash is optional. |
+| `server("https://api.example")`  | The absolute HTTP or HTTPS URL has the same scheme, host and port as one of the supplied URLs. Relative requests do not match.             |
+
+A custom `Matcher` is a synchronous function that returns a boolean. It can read `url`, `method`, `headers`, `body` and `init`.
+Combine matchers with ordinary JavaScript operators.
+
+```ts
+const onApi = server("https://api.example");
+const isPrivate = prefix("/private/");
+
+const { fetch } = xtraFetch()
+   .with(
+      baseUrl(
+         "https://api.example",
+         when(
+            (request) => onApi(request) && isPrivate(request),
+            bearer(getToken),
+            headers({ "x-client": "dashboard" }),
+         ),
+      ),
+   )
+   .with(when(method("GET", "HEAD"), exponentialBackoff()));
+```
+
+Here `baseUrl()` resolves the URL before the origin check. A request to `/private/items` gets the token.
+A request to `https://other.example/private/items` skips both the token and the extra header.
+
+- Put `when()` inside a saga branch to limit its effect to that endpoint.
+- Supply one or more middleware functions. Each must preserve the response type. Register client generators such as `restApi()` separately.
 
 ## `baseUrl(basePath, ...inner?)`
 

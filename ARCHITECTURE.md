@@ -25,20 +25,9 @@ type MiddlewareFunction = (
 
 ### 2. Matchers
 
-Matchers determine when middleware should apply:
-
-```typescript
-type Matcher = (context: FetchContext) => boolean;
-```
-
-**Built-in Matchers:**
-
-- `server(...urls)` - Match by server origin
-- `prefix(...paths)` - Match by URL path prefix
-- `method(...methods)` - Match by HTTP method
-- `and(...matchers)` - Combine with AND logic
-- `or(...matchers)` - Combine with OR logic
-- `not(matcher)` - Negate a matcher
+A matcher reads the request at its current point in the chain and returns a boolean.
+Use `method()`, `prefix()`, `server()` or a custom predicate.
+See [conditional middleware](docs/middleware.md#conditional-middleware) for matching rules and examples.
 
 ### 3. Method Generators
 
@@ -104,25 +93,14 @@ src/
 
 ## Design Decisions
 
-### 1. Conditional Middleware via Tuples
-
-Instead of:
+### 1. Conditional middleware
 
 ```typescript
-.with(middleware.when(matcher))
+xtraFetch().with(when(method("GET"), exponentialBackoff()));
 ```
 
-We use:
-
-```typescript
-.with(matcher, middleware1, middleware2, ...)
-```
-
-**Rationale:**
-
-- More concise
-- Natural grouping of related middleware
-- Easy to read: "when this matcher, apply these middleware"
+`when()` returns ordinary middleware. It uses the same group execution as `baseUrl()`,
+so it can also run inside an endpoint or saga branch. Both paths preserve the response type.
 
 ### 2. Method Generators as First Argument
 
@@ -177,7 +155,7 @@ const api2 = api1.with(middleware2);
 
 - Core type system
 - Type definitions for all components
-- Matcher functions (signatures)
+- Conditional middleware and request matchers
 - Middleware functions (signatures)
 - Method generators (signatures)
 - Client structure and type inference
