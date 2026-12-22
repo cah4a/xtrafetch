@@ -67,6 +67,7 @@ describe("middleware", () => {
       const { fetch } = xtraFetch(mocker.fetch);
 
       expect(await fetch("https://api.example.com")).toEqual({
+         success: true,
          error: null,
          body: {
             message: "Hello World",
@@ -90,6 +91,7 @@ describe("middleware", () => {
             .with(statusCodes(200, 404))
             .fetch("https://api.example.com", { method: "POST" }),
       ).toEqual({
+         success: true,
          error: null,
          body: { message: "Page Not Found" },
       });
@@ -101,6 +103,7 @@ describe("middleware", () => {
       );
 
       expect(await fetch("https://api.example.com/protected")).toEqual({
+         success: true,
          error: null,
          body: { data: "Protected" },
       });
@@ -112,6 +115,7 @@ describe("middleware", () => {
       );
 
       expect(await fetch("/")).toEqual({
+         success: true,
          error: null,
          body: { message: "Hello World" },
       });
@@ -124,6 +128,7 @@ describe("middleware", () => {
       );
 
       expect(await fetch("/protected")).toEqual({
+         success: true,
          error: null,
          body: { data: "Protected" },
       });
@@ -136,6 +141,7 @@ describe("middleware", () => {
       );
 
       expect(await fetch("/me")).toEqual({
+         success: true,
          error: null,
          body: { userId: 1 },
       });
@@ -155,6 +161,7 @@ describe("middleware", () => {
       );
 
       expect(await fetch("/me")).toEqual({
+         success: true,
          error: null,
          body: { userId: 1 },
       });

@@ -130,7 +130,7 @@ export class Endpoint {
    }
 }
 
-function failure(reason: unknown) {
+function failure(reason: unknown): XtraResponse<never> {
    const error = reason instanceof Error ? reason : new Error(String(reason));
-   return { body: null, error };
+   return { success: false, body: null, error };
 }

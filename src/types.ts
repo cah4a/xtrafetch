@@ -34,10 +34,12 @@ export type XtraResponseError =
 
 export type XtraResponse<T = unknown, E = XtraResponseError> =
    | {
+        success: true;
         error: null;
         body: T;
      }
    | {
+        success: false;
         error: E;
         body: null;
      };

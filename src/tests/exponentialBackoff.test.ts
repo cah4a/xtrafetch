@@ -31,6 +31,7 @@ describe("exponentialBackoff middleware", () => {
       const result = await fetch("https://api.example.com/flaky");
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { success: true },
       });
@@ -70,6 +71,7 @@ describe("exponentialBackoff middleware", () => {
       const result = await fetch("https://api.example.com/server-error");
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { success: true },
       });
@@ -101,6 +103,7 @@ describe("exponentialBackoff middleware", () => {
 
       expect(result).toEqual({
          error: { status: 500, body: { error: "Internal Server Error" } },
+         success: false,
          body: null,
       });
       expect(attemptCount).toBe(3); // Initial + 2 retries
@@ -128,6 +131,7 @@ describe("exponentialBackoff middleware", () => {
 
       expect(result).toEqual({
          error: { status: 404, body: { error: "Not Found" } },
+         success: false,
          body: null,
       });
       expect(attemptCount).toBe(1); // No retries

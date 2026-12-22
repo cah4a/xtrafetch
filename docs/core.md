@@ -31,11 +31,12 @@ used. The custom fetch must match the standard `fetch` signature.
 
 ```ts
 type XtraResponse<T, E = XtraResponseError> =
-   { error: null; body: T } | { error: E; body: null };
+   | { success: true; error: null; body: T }
+   | { success: false; error: E; body: null };
 ```
 
-Discriminated by `error`. Library callsites uniformly check `if (result.error) ...` and use `result.body` on the success
-branch. Errors are never thrown across the public API for predictable failures (network errors, HTTP non-2xx, validation
+Discriminated by `success`. Check `if (result.success) ...`, then use `result.body` on the success branch and
+`result.error` on the failure branch. Errors are never thrown across the public API for predictable failures (network errors, HTTP non-2xx, validation
 failures, JSON-RPC errors); they appear in the `error` field.
 
 `XtraResponseError` is an extensible union:
@@ -46,10 +47,10 @@ additional union members.
 
 When the base fetch executor receives a `Response`:
 
-- **HTTP `!ok` (status outside 2xx)** → `{ error: { status, body }, body: null }`, where `body` is parsed (see below)
-  from the response.
-- **HTTP ok** → response body is parsed and returned in `body`.
-- **Thrown exception during fetch** (network failure, abort) → `{ error: <Error>, body: null }`.
+- **HTTP `!ok` (status outside 2xx)** → `{ success: false, error: { status, body }, body: null }`, where `body` is
+  parsed (see below) from the response.
+- **HTTP ok** → `{ success: true, error: null, body }`, where `body` is the parsed response body.
+- **Thrown exception during fetch** (network failure, abort) → `{ success: false, error: <Error>, body: null }`.
 
 ### Default body parsing
 

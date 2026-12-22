@@ -11,17 +11,18 @@ export async function validateResponse(
    response: XtraResponse,
    schema?: StandardSchemaV1,
 ): Promise<XtraResponse> {
-   if (response.error !== null || !schema) {
+   if (!response.success || !schema) {
       return response;
    }
    const result = await schema["~standard"].validate(response.body);
    if (result.issues) {
       return {
+         success: false,
          error: { type: "validation", issues: result.issues },
          body: null,
       };
    }
-   return { error: null, body: result.value };
+   return { success: true, error: null, body: result.value };
 }
 
 export function responseError(result: unknown): object | undefined {

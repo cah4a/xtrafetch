@@ -100,6 +100,7 @@ describe("JSON-RPC calls", () => {
          Response.json({ jsonrpc: "2.0", id: null, error }),
       ).with(jsonRpc({ ping: () => ({ method: "ping" }) }));
       expect(await client.ping()).toEqual({
+         success: false,
          body: null,
          error: { type: "jsonrpc", ...error },
       });
@@ -144,6 +145,7 @@ describe("JSON-RPC calls", () => {
 
       const result = await client.getUser(42);
       expect(result).toEqual({
+         success: false,
          body: null,
          error: { type: "jsonrpc", ...error },
       });
@@ -240,7 +242,7 @@ describe("JSON-RPC calls", () => {
       expect(fetch).not.toHaveBeenCalled();
       const first = await call;
       expectTypeOf(first.body).toEqualTypeOf<number | null>();
-      expect(first).toEqual({ body: 42, error: null });
+      expect(first).toEqual({ success: true, body: 42, error: null });
       expect(await call.then((result) => result)).toBe(first);
       expect(fetch).toHaveBeenCalledTimes(1);
       const [url, options] = fetch.mock.calls[0];
@@ -364,7 +366,7 @@ describe("JSON-RPC batches", () => {
          call,
       ]);
 
-      expect(first).toEqual({ body: "pong", error: null });
+      expect(first).toEqual({ success: true, body: "pong", error: null });
       expect(duplicate).toBe(first);
       expect(second).toBe(first);
       expect(direct).toBe(first);
@@ -384,7 +386,7 @@ describe("JSON-RPC batches", () => {
          client.echo(true),
          client.echo(1n),
       ]);
-      expect(good).toEqual({ body: true, error: null });
+      expect(good).toEqual({ success: true, body: true, error: null });
       expect(bad.error).toBeInstanceOf(TypeError);
       expect(requestBody(fetch.mock.calls[0])).toEqual([
          { jsonrpc: "2.0", id: 1, method: "echo", params: [true] },
@@ -445,7 +447,7 @@ describe("JSON-RPC batches", () => {
          code: -32601,
          message: "Unknown method",
       });
-      expect(good).toEqual({ body: "ok", error: null });
+      expect(good).toEqual({ success: true, body: "ok", error: null });
       expect(requestBody(fetch.mock.calls[0])).toHaveLength(3);
    });
 
@@ -466,7 +468,7 @@ describe("JSON-RPC batches", () => {
       ]);
       expect(duplicate.error).toBeInstanceOf(Error);
       expect(missing.error).toBeInstanceOf(Error);
-      expect(valid).toEqual({ body: null, error: null });
+      expect(valid).toEqual({ success: true, body: null, error: null });
    });
 
    it("shares transport and whole-batch failures across all sent calls", async () => {
@@ -495,7 +497,7 @@ describe("JSON-RPC batches", () => {
          { type: "jsonrpc", ...rpcError },
       ]) {
          const [first, second] = await send();
-         expect(first).toEqual({ body: null, error: expected });
+         expect(first).toEqual({ success: false, body: null, error: expected });
          expect(second.error).toBe(first.error);
       }
       for (const [first, second] of [await send(), await send()]) {
@@ -523,8 +525,8 @@ describe("JSON-RPC batches", () => {
       await expect(jsonRpcBatch([first, second])).rejects.toThrow(TypeError);
       expect(fetch).not.toHaveBeenCalled();
       expect(await Promise.all([first, second])).toEqual([
-         { body: true, error: null },
-         { body: true, error: null },
+         { success: true, body: true, error: null },
+         { success: true, body: true, error: null },
       ]);
       expect(fetch.mock.calls.map(([url]) => url)).toEqual([
          "https://a.example.com",
@@ -559,8 +561,12 @@ describe("JSON-RPC batches", () => {
       const [user, version] = await jsonRpcBatch([call, client.version()]);
       expectTypeOf(user.body).toEqualTypeOf<{ name: string } | null>();
       expectTypeOf(version.body).toEqualTypeOf<number | null>();
-      expect(user).toEqual({ body: { name: "John" }, error: null });
-      expect(version).toEqual({ body: 2, error: null });
+      expect(user).toEqual({
+         success: true,
+         body: { name: "John" },
+         error: null,
+      });
+      expect(version).toEqual({ success: true, body: 2, error: null });
       expect(await call).toBe(user);
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(requestBody(fetch.mock.calls[0])).toEqual([

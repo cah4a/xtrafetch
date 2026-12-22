@@ -6,7 +6,7 @@ export function readResponses(
    response: XtraResponse,
    isBatch: boolean,
 ): (id: Id) => XtraResponse {
-   if (response.error !== null) {
+   if (!response.success) {
       return () => response;
    }
 
@@ -51,7 +51,7 @@ function hasId(value: unknown): value is { id: unknown } {
 function invalidResponse(
    message = "Invalid JSON-RPC response",
 ): XtraResponse<never> {
-   return { body: null, error: new Error(message) };
+   return { success: false, body: null, error: new Error(message) };
 }
 
 function readResult(reply: object): XtraResponse {
@@ -61,7 +61,7 @@ function readResult(reply: object): XtraResponse {
    if ("result" in reply) {
       return "error" in reply
          ? invalidResponse()
-         : { body: reply.result, error: null };
+         : { success: true, body: reply.result, error: null };
    }
    if (!("error" in reply)) {
       return invalidResponse();
@@ -79,6 +79,7 @@ function readResult(reply: object): XtraResponse {
       return invalidResponse("Invalid JSON-RPC error");
    }
    return {
+      success: false,
       body: null,
       error: {
          type: "jsonrpc",

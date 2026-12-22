@@ -27,7 +27,7 @@ const { client } = xtraFetch()
    .with(restApi(methods, { path: "/api" }));
 
 const user = await client.getUser(42);
-if (user.error === null) {
+if (user.success) {
    console.log(user.body.name);
 }
 ```
@@ -61,8 +61,8 @@ explicit type, such as `page: number = 1`.
 | `body`   | Optional data to send as JSON with `Content-Type: application/json` |
 | `schema` | Optional Standard Schema for the response body                      |
 
-Each method returns a `Promise<XtraResponse<T>>`. Check `error` before reading `body`.
+Each method returns a `Promise<XtraResponse<T>>`. Check `success` before reading `body`.
 
 - HTTP and network errors pass through unchanged.
-- If validation fails, `error` contains `{ type: "validation", issues }` and `body` is `null`.
+- If validation fails, `success` is `false`, `error` contains `{ type: "validation", issues }` and `body` is `null`.
 - On success, `body` contains the schema output. Without a schema, `body` has type `unknown`.

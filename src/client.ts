@@ -19,6 +19,7 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
          if (!response.ok) {
             const body = await parseResponseBody(response);
             return {
+               success: false,
                error: { status: response.status, body },
                body: null,
             };
@@ -28,6 +29,7 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
             const result = await parsers[i](response);
             if (result.handled) {
                return {
+                  success: true,
                   error: null,
                   body: result.value,
                };
@@ -36,11 +38,13 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
 
          const body = await parseResponseBody(response);
          return {
+            success: true,
             error: null,
             body,
          };
       } catch (e) {
          return {
+            success: false,
             error: e instanceof Error ? e : new Error(String(e)),
             body: null,
          };

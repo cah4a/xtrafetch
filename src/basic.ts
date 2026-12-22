@@ -97,6 +97,7 @@ export function statusCodes<T extends XtraResponse>(
          if (statuses.includes(errorWithStatus.status)) {
             // Convert error to success
             return {
+               success: true,
                error: null,
                body: errorWithStatus.body,
             } as T;

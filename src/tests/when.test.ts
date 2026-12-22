@@ -47,7 +47,13 @@ describe("when", () => {
                Number(await response.text()),
             ),
          )
-         .with(when(prefix("/cached/"), () => ({ error: null, body: 7 })));
+         .with(
+            when(prefix("/cached/"), () => ({
+               success: true,
+               error: null,
+               body: 7,
+            })),
+         );
 
       const cached: number | null = (await fetch("/cached/item")).body;
       const fresh: number | null = (await fetch("/item")).body;

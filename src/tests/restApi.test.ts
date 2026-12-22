@@ -76,6 +76,7 @@ describe("rest api functionality", () => {
          );
 
       expect(await client.getUser(1)).toEqual({
+         success: true,
          error: null,
          body: { id: 1, name: "John" },
       });
@@ -97,9 +98,16 @@ describe("rest api functionality", () => {
       const result = await client.getUser(1);
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { id: 1, name: "John" },
       });
+      if (result.success) {
+         expectTypeOf(result.body).toEqualTypeOf<{
+            id: number;
+            name: string;
+         }>();
+      }
    });
 
    it("validates response with schema - validation failure", async () => {
@@ -118,6 +126,7 @@ describe("rest api functionality", () => {
       // User 2 has invalid data (id is string instead of number)
       const result = await client.getUser(2);
 
+      expect(result.success).toBe(false);
       expect(result.error).not.toBeNull();
       expect(result.body).toBeNull();
       expect(result.error).toMatchObject({
@@ -190,10 +199,12 @@ describe("rest api functionality", () => {
       }
 
       expect(result1).toEqual({
+         success: true,
          error: null,
          body: { id: 1, name: "John" },
       });
       expect(result2).toEqual({
+         success: true,
          error: null,
          body: { id: 1, name: "John" },
       });

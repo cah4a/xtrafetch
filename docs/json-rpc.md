@@ -31,7 +31,7 @@ const user = await client.getUser(42);
 const users = await client.findUsers("John");
 const version = await client.getVersion();
 
-if (user.error === null) {
+if (user.success) {
    console.log(user.body.name);
 }
 ```
@@ -127,7 +127,7 @@ bypasses saga routing. `failover()` and `race()` send POST requests to the first
 
 ## Errors
 
-Check `response.error` before reading `response.body`. A successful result can be `null`.
+Check `response.success` before reading `response.body`. A successful result can be `null`.
 
 | Failure                                                                             | Value of `error`                            |
 | ----------------------------------------------------------------------------------- | ------------------------------------------- |

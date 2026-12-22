@@ -61,7 +61,7 @@ Adds `authorization: Bearer <token>` to every request.
 
 ## `statusCodes(...statuses)`
 
-Whitelists HTTP statuses that would otherwise be treated as errors. If a downstream `{ error: { status, body } }` matches one of the listed statuses, it is converted into `{ error: null, body }` — the status's payload becomes the success body.
+Whitelists HTTP statuses that would otherwise be treated as errors. If a downstream `{ error: { status, body } }` matches one of the listed statuses, it is converted into `{ success: true, error: null, body }` — the status's payload becomes the success body.
 
 Useful for APIs that signal "expected" non-2xx outcomes (e.g. `404` for "not found" returning a meaningful payload).
 

@@ -22,6 +22,7 @@ describe("baseUrl with middleware chain", () => {
       const result = await fetch("/users");
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { success: true },
       });
@@ -55,6 +56,7 @@ describe("baseUrl with middleware chain", () => {
       const result = await fetch("/users");
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { success: true },
       });
@@ -89,6 +91,7 @@ describe("baseUrl with middleware chain", () => {
       const result = await fetch("/users");
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { success: true },
       });
@@ -122,6 +125,7 @@ describe("baseUrl with middleware chain", () => {
       const result = await fetch("/users");
 
       expect(result).toEqual({
+         success: true,
          error: null,
          body: { success: true },
       });
