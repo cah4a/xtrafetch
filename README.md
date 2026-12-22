@@ -185,6 +185,67 @@ const [profile, version] = await jsonRpcBatch([
 To batch calls automatically, set the `autoBatch` option. See
 [docs/json-rpc.md](docs/json-rpc.md#automatic-batching).
 
+## All functions
+
+### Client
+
+| Function                          | Purpose                                         |
+|-----------------------------------|-------------------------------------------------|
+| `xtraFetch(fetch?)`               | Create a client.                                |
+| `createClient(executor, client?)` | Create a client from your own request executor. |
+
+### Middleware
+
+| Function                       | Purpose                                                      |
+|--------------------------------|--------------------------------------------------------------|
+| `baseUrl(base, ...inner)`      | Set the base URL.                                            |
+| `headers(init)`                | Add headers.                                                 |
+| `bearer(token, refresh?)`      | Add a bearer token.                                          |
+| `httpSignature(options)`       | Sign requests.                                               |
+| `statusCodes(...statuses)`     | Accept non-2xx statuses.                                     |
+| `parser(contentType, parseFn)` | Parse a content type.                                        |
+| `retry(options?)`              | Retry failed GET and HEAD requests, or the methods you list. |
+| `when(matcher, ...middleware)` | Apply middleware conditionally.                              |
+
+### Retry delays
+
+| Function                | Purpose                                     |
+|-------------------------|---------------------------------------------|
+| `exponential(options?)` | Double the delay on each retry.             |
+| `jitter(delay)`         | Pick a random time between 0 and the delay. |
+
+### Matchers
+
+| Function             | Purpose                          |
+|----------------------|----------------------------------|
+| `method(...methods)` | Match the HTTP method.           |
+| `prefix(...paths)`   | Match the start of the URL path. |
+| `server(...urls)`    | Match the scheme, host and port. |
+
+### Sagas
+
+| Function                      | Purpose                                                          |
+|-------------------------------|------------------------------------------------------------------|
+| `roundRobin()`                | Use each endpoint in turn.                                       |
+| `random()`                    | Pick an endpoint at random.                                      |
+| `sticky(key?)`                | Send the same URL or key to the same endpoint.                   |
+| `leastBusy()`                 | Pick the endpoint with the fewest requests in flight.            |
+| `weightedRoundRobin(weights)` | Use endpoints in turn, in proportion to the weights.             |
+| `weightedRandom(weights)`     | Pick at random, in proportion to the weights.                    |
+| `weightedLeastBusy(weights)`  | Pick the lowest number of requests in flight per unit of weight. |
+| `healthiest(options?)`        | Skip endpoints that failed recently.                             |
+| `fastest(options?)`           | Prefer the lowest average response time.                         |
+| `failover()`                  | Try endpoints in order until one succeeds.                       |
+| `race()`                      | Send to all endpoints and return the first success.              |
+
+### Typed clients
+
+| Function                     | Purpose                                  |
+|------------------------------|------------------------------------------|
+| `restApi(methods, options?)` | Add REST methods to `client`.            |
+| `jsonRpc(methods, options?)` | Add JSON-RPC methods to `client`.        |
+| `jsonRpcBatch(calls)`        | Send several JSON-RPC calls in one POST. |
+
 ## Documentation
 
 | Document                                 | Content                                            |
