@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
    baseUrl,
    bearer,
-   exponentialBackoff,
    headers,
    method,
    parser,
    prefix,
+   retry,
    roundRobin,
    server,
    when,
@@ -71,10 +71,7 @@ describe("when", () => {
          roundRobin(),
          baseUrl(
             "https://a.example",
-            when(
-               method("get", "HEAD"),
-               exponentialBackoff({ maxRetries: 1, initialDelay: 0 }),
-            ),
+            when(method("get", "HEAD"), retry({ maxRetries: 1, delay: 0 })),
          ),
          baseUrl("https://b.example"),
       );

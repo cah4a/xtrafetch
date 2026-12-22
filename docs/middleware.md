@@ -31,7 +31,7 @@ const { fetch } = xtraFetch()
          ),
       ),
    )
-   .with(when(method("GET", "HEAD"), exponentialBackoff()));
+   .with(retry());
 ```
 
 Here `baseUrl()` resolves the URL before the origin check. A request to `/private/items` gets the token.
@@ -75,23 +75,35 @@ Registers a custom response parser for a content type.
 
 Parsers are matched in reverse registration order; the most recently added parser has priority.
 
-## `exponentialBackoff(options?)`
+## `retry(options?)`
 
-Retries failed requests with exponentially growing delay.
+Repeats a failed request. By default it repeats only `GET` and `HEAD` requests, because a repeated write can apply twice.
 
-Options:
+```ts
+retry();
+retry({ maxRetries: 5, delay: 200 });
+retry({ delay: jitter(exponential({ initial: 500, max: 10_000 })) });
+retry({ methods: ["GET", "HEAD", "PUT"], delay: (attempt) => attempt * 300 });
+```
 
-- `maxRetries` (default 3) — number of additional attempts after the first.
-- `initialDelay` (default 1000ms) — base delay; doubles per attempt.
-- `maxDelay` (default 30000ms) — cap on per-attempt delay.
-- `shouldRetry(result)` — predicate for "retry this response?". Default: retry on network errors (`Error` without `status`), 5xx, and 429.
+| Option        | Default                     | Purpose                                                                                   |
+| ------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
+| `methods`     | `["GET", "HEAD"]`           | HTTP methods to repeat, ignoring case. The list replaces the default.                     |
+| `maxRetries`  | `3`                         | Number of additional attempts after the first.                                            |
+| `delay`       | `exponential()`             | Milliseconds before a retry, or a function that receives the retry number, starting at 1. |
+| `shouldRetry` | `NetworkError`, 5xx and 429 | Function that receives the result and returns `true` to retry.                            |
 
-Behavior:
+| Delay function                  | Result                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| `exponential({ initial, max })` | Starts at `initial` (50 ms) and doubles on each retry, up to `max` (30,000 ms). |
+| `jitter(delay)`                 | Random time between 0 and `delay`. It accepts a number or a delay function.     |
 
-- For each attempt, calls `ctx.next()` once. If `shouldRetry(result)` is true and retries remain, waits `min(initialDelay * 2^attempt, maxDelay)` ms and retries.
-- Exceptions thrown by `ctx.next()` are treated as retryable until retries exhaust, then re-thrown.
-- Aborting the request stops retries. If the signal fires during the delay, the middleware returns the last result or rethrows the last exception.
-- Idempotency is the caller's responsibility — `exponentialBackoff` does not inspect method or body.
+- **Longer failures.** The default delays total 350 ms. Set a larger `initial` for rate limits and server restarts.
+- **JSON-RPC.** Each call is a POST. To retry read-only procedures, add `retry({ methods: ["POST"] })` before their `jsonRpc()` registration.
+- **With `when()`.** Both conditions apply, so `when(method("POST"), retry())` never retries. Use `methods` instead.
+- **Proof first.** The default retries only a `NetworkError`, HTTP 5xx and HTTP 429. It does not retry invalid JSON or an error in a custom parser.
+- **Exceptions.** An exception from middleware goes to the caller without a retry. If a `bearer()` token request can fail, add `retry()` to the client that requests the token.
+- **Abort.** Aborting the request stops retries. If the signal fires during the delay, the middleware returns the last result.
 
 ## Composition notes
 

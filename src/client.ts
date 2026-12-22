@@ -1,4 +1,5 @@
 import { type Executor, wrapMiddleware } from "./middleware";
+import { NetworkError } from "./response";
 import type {
    MiddlewareArgs,
    ResponseParser,
@@ -13,11 +14,16 @@ import { isHttpUrl } from "./url";
 
 export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
    const baseExecutor: Executor<XtraResponse> = async (ctx, parsers = []) => {
+      const signal = ctx.init?.signal;
       try {
-         const response = await fetchFn(ctx.url, requestOptions(ctx));
+         const response = await fromNetwork(
+            () => fetchFn(ctx.url, requestOptions(ctx)),
+            signal,
+         );
 
          if (!response.ok) {
-            const body = await parseResponseBody(response);
+            const text = await fromNetwork(() => response.text(), signal);
+            const body = parseErrorBody(response, text);
             return {
                success: false,
                error: { status: response.status, body },
@@ -36,7 +42,8 @@ export function xtraFetch(fetchFn = globalThis.fetch): XtraFetch<XtraResponse> {
             }
          }
 
-         const body = await parseResponseBody(response);
+         const text = await fromNetwork(() => response.text(), signal);
+         const body = parseBody(response, text);
          return {
             success: true,
             error: null,
@@ -178,12 +185,26 @@ function buildContext<T>(
    return ctx;
 }
 
-async function parseResponseBody(response: Response): Promise<unknown> {
-   const contentType = response.headers.get("content-type") || "";
-
-   if (contentType.includes("application/json")) {
-      return response.json();
+async function fromNetwork<T>(
+   operation: () => Promise<T>,
+   signal?: AbortSignal | null,
+): Promise<T> {
+   try {
+      return await operation();
+   } catch (cause) {
+      throw signal?.aborted ? cause : new NetworkError(cause);
    }
+}
 
-   return response.text();
+function parseBody(response: Response, text: string): unknown {
+   const contentType = response.headers.get("content-type") || "";
+   return contentType.includes("application/json") ? JSON.parse(text) : text;
+}
+
+function parseErrorBody(response: Response, text: string): unknown {
+   try {
+      return parseBody(response, text);
+   } catch {
+      return text;
+   }
 }

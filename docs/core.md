@@ -50,12 +50,16 @@ When the base fetch executor receives a `Response`:
 - **HTTP `!ok` (status outside 2xx)** → `{ success: false, error: { status, body }, body: null }`, where `body` is
   parsed (see below) from the response.
 - **HTTP ok** → `{ success: true, error: null, body }`, where `body` is the parsed response body.
-- **Thrown exception during fetch** (network failure, abort) → `{ success: false, error: <Error>, body: null }`.
+- **Connection failure**, before the response or during the body download → `error` is a `NetworkError`. The original
+  error is in `error.cause`. `fetch` reports an invalid URL in the same way, so it also becomes a `NetworkError`.
+- **Abort, invalid JSON in a 2xx response or an exception in a custom parser** → `error` is the original `Error`. A
+  connection that drops while a custom parser reads the body also gives the original error.
 
 ### Default body parsing
 
 - `content-type` includes `application/json` → parsed as JSON.
 - Otherwise → parsed as text.
+- If a response outside 2xx contains invalid JSON, `body` is its text.
 
 ### Custom parsers
 
@@ -136,7 +140,7 @@ await fetch("/users");
 - Each `.with(saga, ...branches)` call has independent state. Clients derived from that call share the same state.
 - Branches preserve the response type. Add `restApi()` in a subsequent `.with()` so its methods use the saga.
 - Absolute HTTP and HTTPS URLs skip the saga and its branch middleware. Shared middleware still runs.
-- Add `exponentialBackoff()` inside `baseUrl()` to retry on that endpoint. Add it after the saga to select again on each
+- Add `retry()` inside `baseUrl()` to retry on that endpoint. Add it after the saga to select again on each
   attempt.
 
 ### Choosing a strategy

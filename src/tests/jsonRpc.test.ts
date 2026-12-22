@@ -5,6 +5,7 @@ import {
    bearer,
    jsonRpc,
    jsonRpcBatch,
+   NetworkError,
    restApi,
    roundRobin,
    xtraFetch,
@@ -492,7 +493,7 @@ describe("JSON-RPC batches", () => {
       );
       const send = () => jsonRpcBatch([client.ping(), client.ping()]);
       for (const expected of [
-         offline,
+         new NetworkError(offline),
          { status: 404, body: { reason: "missing" } },
          { type: "jsonrpc", ...rpcError },
       ]) {

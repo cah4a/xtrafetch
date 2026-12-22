@@ -1,5 +1,5 @@
 import { composeMiddleware } from "./middleware";
-import { isRetryable, responseError } from "./response";
+import { responseError } from "./response";
 import type {
    MaybePromise,
    XtraFetchContext,
@@ -138,79 +138,4 @@ export function parser<TOut>(
       // The result will be XtraResponse<TOut> because our parser returns TOut
       return (await ctx.next(responseParser)) as never;
    };
-}
-
-export type ExponentialBackoffOptions = {
-   maxRetries?: number;
-   initialDelay?: number;
-   maxDelay?: number;
-   shouldRetry?: (error: unknown) => boolean;
-};
-
-export function exponentialBackoff<T = XtraResponse>(
-   options: ExponentialBackoffOptions = {},
-): XtraFetchMiddleWare<T> {
-   const {
-      maxRetries = 3,
-      initialDelay = 1000,
-      maxDelay = 30000,
-      shouldRetry = isRetryable,
-   } = options;
-
-   return async (ctx: XtraFetchContext<T>): Promise<T> => {
-      const signal = ctx.init?.signal;
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-         const lastAttempt = attempt >= maxRetries;
-         const delay = calculateDelay(attempt + 1, initialDelay, maxDelay);
-         try {
-            const result = await ctx.next();
-            if (lastAttempt || signal?.aborted || !shouldRetry(result)) {
-               return result;
-            }
-
-            await sleep(delay, signal);
-            if (signal?.aborted) {
-               return result;
-            }
-         } catch (error) {
-            if (lastAttempt) {
-               throw error;
-            }
-
-            await sleep(delay, signal);
-            if (signal?.aborted) {
-               throw error;
-            }
-         }
-      }
-
-      throw new Error("unreachable");
-   };
-}
-
-function calculateDelay(
-   attempt: number,
-   initialDelay: number,
-   maxDelay: number,
-): number {
-   const delay = initialDelay * 2 ** (attempt - 1);
-   return Math.min(delay, maxDelay);
-}
-
-function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
-   return new Promise((resolve) => {
-      if (signal?.aborted) {
-         resolve();
-         return;
-      }
-
-      const timer = setTimeout(finish, ms);
-      signal?.addEventListener("abort", finish, { once: true });
-
-      function finish() {
-         clearTimeout(timer);
-         signal?.removeEventListener("abort", finish);
-         resolve();
-      }
-   });
 }

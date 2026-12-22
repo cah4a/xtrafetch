@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { baseUrl, exponentialBackoff, headers } from "../basic";
+import { baseUrl, headers } from "../basic";
 import { xtraFetch } from "../client";
+import { retry } from "../retry";
 
 describe("baseUrl with middleware chain", () => {
    it("should work without additional middleware (backward compatible)", async () => {
@@ -99,7 +100,7 @@ describe("baseUrl with middleware chain", () => {
       expect(capturedHeaders["X-Custom"]).toBe("value");
    });
 
-   it("should work with exponentialBackoff middleware", async () => {
+   it("should work with retry middleware", async () => {
       let attemptCount = 0;
 
       const mockFetch = async () => {
@@ -118,7 +119,7 @@ describe("baseUrl with middleware chain", () => {
       const { fetch } = xtraFetch(mockFetch).with(
          baseUrl(
             "https://api.example.com",
-            exponentialBackoff({ maxRetries: 3, initialDelay: 10 }),
+            retry({ maxRetries: 3, delay: 10 }),
          ),
       );
 

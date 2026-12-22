@@ -82,6 +82,7 @@ src/
 ├── jsonRpc.ts        # JSON-RPC method generator
 ├── jsonRpc/          # Lazy calls, batching and response handling
 ├── restApi.ts        # REST method generator
+├── retry.ts          # Retry middleware and delay functions
 ├── index.ts          # Public API exports
 └── tests/            # Runtime and type tests
 ```
@@ -91,7 +92,7 @@ src/
 ### 1. Conditional middleware
 
 ```typescript
-xtraFetch().with(when(method("GET"), exponentialBackoff()));
+xtraFetch().with(when(prefix("/reports/"), retry()));
 ```
 
 `when()` returns ordinary middleware. It uses the same group execution as `baseUrl()`,

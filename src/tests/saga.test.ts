@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
    baseUrl,
    bearer,
-   exponentialBackoff,
    headers,
    leastBusy,
    parser,
    restApi,
+   retry,
    roundRobin,
    type Saga,
    xtraFetch,
@@ -127,7 +127,7 @@ describe("saga composition", () => {
                async (response) => (await response.text()).length,
             ),
          )
-         .with(headers({ "x-outer": "yes" }), exponentialBackoff());
+         .with(headers({ "x-outer": "yes" }), retry());
 
       const result = await fetch("/items", {
          method: "POST",
@@ -201,7 +201,7 @@ describe("saga composition", () => {
                bearer(() => "b"),
             ),
          )
-         .with(exponentialBackoff({ maxRetries: 1, initialDelay: 0 }));
+         .with(retry({ maxRetries: 1, delay: 0 }));
 
       expect((await fetch("/items")).body).toBe("ok");
       expect(requests).toEqual([
@@ -220,9 +220,9 @@ describe("saga composition", () => {
          baseUrl("https://b.example"),
       );
       const { fetch } = routed.with(
-         exponentialBackoff({
+         retry({
             maxRetries: 1,
-            initialDelay: 10,
+            delay: 10,
             shouldRetry: () => {
                queueMicrotask(() => controller.abort());
                return true;
@@ -250,7 +250,7 @@ describe("saga composition", () => {
          roundRobin(),
          baseUrl(
             "https://a.example",
-            exponentialBackoff({ maxRetries: 1, initialDelay: 0 }),
+            retry({ maxRetries: 1, delay: 0 }),
             bearer(() => String(++token)),
          ),
          baseUrl("https://b.example"),
@@ -305,7 +305,7 @@ describe("leastBusy", () => {
             baseUrl("https://a.example"),
             baseUrl("https://b.example"),
          )
-         .with(exponentialBackoff({ maxRetries: 1, initialDelay: 0 }));
+         .with(retry({ maxRetries: 1, delay: 0 }));
 
       const pending = fetch("/1", { signal: controller.signal });
       controller.abort(cancelled);
