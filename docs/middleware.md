@@ -105,6 +105,37 @@ retry({ methods: ["GET", "HEAD", "PUT"], delay: (attempt) => attempt * 300 });
 - **Exceptions.** An exception from middleware goes to the caller without a retry. If a `bearer()` token request can fail, add `retry()` to the client that requests the token.
 - **Abort.** Aborting the request stops retries. If the signal fires during the delay, the middleware returns the last result.
 
+## `httpSignature(options)`
+
+Signs each request as [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) specifies. It sets the `Signature-Input` and `Signature` headers under the label `sig`.
+
+```ts
+const { fetch } = xtraFetch().with(
+   baseUrl(
+      "https://api.example",
+      httpSignature({
+         keyId: "my-key",
+         algorithm: "ed25519",
+         sign: (data) => crypto.subtle.sign("Ed25519", privateKey, data),
+      }),
+   ),
+);
+```
+
+| Option       | Default                                        | Purpose                                                                                       |
+| ------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `keyId`      | Required                                       | Value of the `keyid` parameter. The server uses it to find the key.                           |
+| `sign`       | Required                                       | Function (sync or async) that receives the signature base as bytes and returns the signature. |
+| `algorithm`  | Omitted                                        | Value of the `alg` parameter. It does not select the algorithm that `sign` uses.              |
+| `components` | `["@method", "@target-uri", "content-digest"]` | Parts of the request to sign, in order. Use the names below or the name of a request header.  |
+
+- **Derived components.** `@method`, `@target-uri`, `@authority`, `@scheme`, `@path` and `@query`. Component parameters such as `;sf` are not available.
+- **Body.** If the request has a body and `components` contains `content-digest`, the middleware sets `Content-Digest` to the SHA-256 hash of the body. It replaces an existing value. If the request has no body, the signature omits this component.
+- **Headers.** Set each header that you list in `components` yourself, including `content-type`. The middleware does not see the headers that `fetch` adds. Browsers do not let code set `Date`, `Host` or `Content-Length`, so do not list these headers in a browser.
+- **Position.** The middleware needs the absolute URL, so put it inside `baseUrl()`. Middleware that runs after it must not change a signed part. In a saga, put one signer in each branch.
+- **Retries.** Add `retry()` in a subsequent `.with()` to get a new signature for each attempt.
+- **Failures.** The call rejects before it sends the request if a listed header is missing, a signed value is not printable ASCII, or `content-digest` applies to a `ReadableStream` or `FormData` body. An unknown or duplicate component throws a `TypeError` when you create the middleware.
+
 ## Composition notes
 
 - All middlewares above are independent and composable in any order. `bearer` typically sits above `baseUrl` so the token applies to every endpoint.

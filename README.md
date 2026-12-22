@@ -18,9 +18,9 @@ import {
 } from "xtrafetch";
 import { z } from "zod";
 
-const User = z.object({ id: z.number(), name: z.string() });
+const User = z.object({id: z.number(), name: z.string()});
 
-const { client } = xtraFetch()
+const {client} = xtraFetch()
    // Read from the EU server. If it fails, read from the US server.
    .with(
       failover(),
@@ -64,7 +64,7 @@ if (user.success) {
 ```ts
 import { baseUrl, xtraFetch } from "xtrafetch";
 
-const { fetch } = xtraFetch().with(baseUrl("https://api.example.com"));
+const {fetch} = xtraFetch().with(baseUrl("https://api.example.com"));
 
 const result = await fetch("/users/42");
 
@@ -78,7 +78,7 @@ if (result.success) {
 ```
 
 | `success` | `error`            | `body`          | Cause                                                       |
-| --------- | ------------------ | --------------- | ----------------------------------------------------------- |
+|-----------|--------------------|-----------------|-------------------------------------------------------------|
 | `true`    | `null`             | The parsed body | The server returned a 2xx status.                           |
 | `false`   | `NetworkError`     | `null`          | The connection failed. `error.cause` is the original error. |
 | `false`   | `Error`            | `null`          | The caller aborted the request, or the body is not valid.   |
@@ -90,12 +90,13 @@ if (result.success) {
 ## Middleware
 
 | Middleware                     | Effect                                                                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+|--------------------------------|--------------------------------------------------------------------------------------------------------------------------|
 | `baseUrl(base, ...inner)`      | Joins a relative URL to `base`. The `inner` middleware runs only for requests through this base.                         |
 | `headers(init)`                | Adds fixed headers to each request.                                                                                      |
 | `bearer(token, refresh?)`      | Sets `authorization: Bearer <token>`. With `refresh`, an HTTP 401 triggers one refresh and one retry.                    |
 | `statusCodes(...statuses)`     | Returns the listed non-2xx statuses as a success.                                                                        |
 | `parser(contentType, parseFn)` | Parses responses of that content type with `parseFn`. The return type of `parseFn` becomes the type of `body`.           |
+| `httpSignature(options)`       | Signs each request with your key, as [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) specifies.                       |
 | `retry(options?)`              | Retries GET and HEAD requests after a network error, HTTP 5xx or HTTP 429. Defaults: 3 retries after 50, 100 and 200 ms. |
 | `when(matcher, ...middleware)` | Runs the middleware only if `matcher` returns `true`. Matchers: `method()`, `prefix()`, `server()` or a function.        |
 
@@ -111,7 +112,7 @@ A saga routes each request to one of several endpoints. Pass the saga first, the
 ```ts
 import { baseUrl, roundRobin, xtraFetch } from "xtrafetch";
 
-const { fetch } = xtraFetch().with(
+const {fetch} = xtraFetch().with(
    roundRobin(),
    baseUrl("https://a.example"),
    baseUrl("https://b.example"),
@@ -122,7 +123,7 @@ await fetch("/items"); // https://b.example/items
 ```
 
 | Goal                                  | Sagas                                                             |
-| ------------------------------------- | ----------------------------------------------------------------- |
+|---------------------------------------|-------------------------------------------------------------------|
 | Spread the load                       | `roundRobin()`, `random()`, `sticky()`, `leastBusy()`             |
 | Spread the load by weight             | `weightedRoundRobin()`, `weightedRandom()`, `weightedLeastBusy()` |
 | Avoid slow or failing endpoints       | `healthiest()`, `fastest()`                                       |
@@ -140,7 +141,7 @@ A generator adds typed methods to `client`. Register each generator in its own `
 its requests must use.
 
 | Generator                    | Methods on `client`                                                               | Details                              |
-| ---------------------------- | --------------------------------------------------------------------------------- | ------------------------------------ |
+|------------------------------|-----------------------------------------------------------------------------------|--------------------------------------|
 | `restApi(methods, { path })` | One method for each HTTP request. Each returns `Promise<XtraResponse<T>>`.        | [docs/rest-api.md](docs/rest-api.md) |
 | `jsonRpc(methods, { path })` | One method for each JSON-RPC 2.0 procedure. Each returns a lazy `JsonRpcCall<T>`. | [docs/json-rpc.md](docs/json-rpc.md) |
 
@@ -150,9 +151,9 @@ The example at the top of this page uses `restApi()`. The next example uses `jso
 import { baseUrl, jsonRpc, jsonRpcBatch, xtraFetch } from "xtrafetch";
 import { z } from "zod";
 
-const User = z.object({ id: z.number(), name: z.string() });
+const User = z.object({id: z.number(), name: z.string()});
 
-const { client } = xtraFetch()
+const {client} = xtraFetch()
    .with(baseUrl("https://api.example.com"))
    .with(
       jsonRpc(
@@ -167,7 +168,7 @@ const { client } = xtraFetch()
                schema: z.string(),
             }),
          },
-         { path: "/rpc" },
+         {path: "/rpc"},
       ),
    );
 
@@ -187,7 +188,7 @@ To batch calls automatically, set the `autoBatch` option. See
 ## Documentation
 
 | Document                                 | Content                                            |
-| ---------------------------------------- | -------------------------------------------------- |
+|------------------------------------------|----------------------------------------------------|
 | [docs/core.md](docs/core.md)             | Client, response shape, middleware contract, sagas |
 | [docs/middleware.md](docs/middleware.md) | Built-in middleware and matchers                   |
 | [docs/rest-api.md](docs/rest-api.md)     | REST method definitions, paths and validation      |
@@ -199,7 +200,7 @@ To batch calls automatically, set the `autoBatch` option. See
 Requirements: [pnpm](https://pnpm.io) 10.23.0 and [Bun](https://bun.sh). Only `pnpm fix` needs Bun.
 
 | Command           | Action                                       |
-| ----------------- | -------------------------------------------- |
+|-------------------|----------------------------------------------|
 | `pnpm install`    | Install the dependencies.                    |
 | `pnpm test`       | Run the tests one time.                      |
 | `pnpm test:watch` | Run the tests again after each change.       |

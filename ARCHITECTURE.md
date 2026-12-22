@@ -78,6 +78,7 @@ src/
 ├── client.ts         # Main XtraFetch implementation
 ├── matchers.ts       # Matcher functions
 ├── middleware.ts     # Common middleware
+├── httpSignature.ts  # RFC 9421 request signing
 ├── generator.ts      # Client method registration
 ├── jsonRpc.ts        # JSON-RPC method generator
 ├── jsonRpc/          # Lazy calls, batching and response handling
