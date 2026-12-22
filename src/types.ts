@@ -22,8 +22,15 @@ export type ValidationError = {
    }>;
 };
 
+export type JsonRpcError = {
+   readonly type: "jsonrpc";
+   readonly code: number;
+   readonly message: string;
+   readonly data?: unknown;
+};
+
 export type XtraResponseError =
-   Error | { status: number; body: unknown } | ValidationError;
+   Error | { status: number; body: unknown } | ValidationError | JsonRpcError;
 
 export type XtraResponse<T = unknown, E = XtraResponseError> =
    | {

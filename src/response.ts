@@ -1,3 +1,29 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { XtraResponse } from "./types";
+
+export type SchemaOutput<Config> = Config extends {
+   schema: StandardSchemaV1<unknown, infer Output>;
+}
+   ? Output
+   : unknown;
+
+export async function validateResponse(
+   response: XtraResponse,
+   schema?: StandardSchemaV1,
+): Promise<XtraResponse> {
+   if (response.error !== null || !schema) {
+      return response;
+   }
+   const result = await schema["~standard"].validate(response.body);
+   if (result.issues) {
+      return {
+         error: { type: "validation", issues: result.issues },
+         body: null,
+      };
+   }
+   return { error: null, body: result.value };
+}
+
 export function responseError(result: unknown): object | undefined {
    if (typeof result !== "object" || result === null || !("error" in result)) {
       return undefined;

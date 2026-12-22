@@ -31,19 +31,14 @@ See [conditional middleware](docs/middleware.md#conditional-middleware) for matc
 
 ### 3. Method Generators
 
-Method generators create typed API methods on the client:
+A generator contributes typed methods to `client` through the middleware hook
+`__createClient`. The hook receives the fetch function for the chain at registration time.
 
-```typescript
-interface MethodGenerator<TMethods extends Record<string, any>> {
-   readonly __methods: TMethods;
-   generate(baseFetch: (context: FetchContext) => Promise<Response>): TMethods;
-}
-```
+Both generators take method functions first and optional settings second.
+Each function defines the client arguments and can return a `schema` to validate the result.
 
-**Built-in Generators:**
-
-- `jsonrpc()` - Generate JSON-RPC methods
-- `restApi()` - Generate REST API methods
+- [`restApi(methods, { path })`](docs/rest-api.md) prefixes each method's path.
+- [`jsonRpc(methods, { path })`](docs/json-rpc.md) sends lazy calls and batches to one endpoint.
 
 ## Type System Architecture
 
@@ -52,30 +47,28 @@ interface MethodGenerator<TMethods extends Record<string, any>> {
 ```
 xtraFetch()
   ↓
-XtraFetch<{}>  (no methods yet)
+XtraFetch<XtraResponse, object>
   ↓
 .with(middleware)
   ↓
-XtraFetch<{}>  (still no methods)
+XtraFetch<XtraResponse, object>
   ↓
-.with(jsonrpc({ methods: { add: ... } }))
+.with(jsonRpc({ add: ... }, { path: "/rpc" }))
   ↓
-XtraFetch<{ add: (a: number, b: number) => Promise<number> }>
+XtraFetch<XtraResponse, { add: (a: number, b: number) => JsonRpcCall<number> }>
   ↓
-.with(restApi({ methods: { getUser: ... } }))
+.with(restApi({ getUser: ... }, { path: "/api" }))
   ↓
-XtraFetch<{ 
-  add: (a: number, b: number) => Promise<number>,
-  getUser: () => Promise<User>
+XtraFetch<XtraResponse, {
+  add: (a: number, b: number) => JsonRpcCall<number>,
+  getUser: () => Promise<XtraResponse<User>>
 }>
 ```
 
 ### Key Type Utilities
 
-1. **`XtraFetch<TMethods>`** - Main client type that merges methods
-2. **`MethodGenerator<TMethods>`** - Interface for method generators
-3. **`ExtractMethods<T>`** - Extract method types from generator
-4. **`ExtractAllMethods<T[]>`** - Merge methods from multiple generators
+- `XtraFetch<TOut, Client>` tracks the fetch response and the methods on `client`.
+- `XtraFetchMiddleWare<TIn, TOut, TClient>` describes how middleware changes the response and which methods it adds.
 
 ## File Structure
 
@@ -85,10 +78,12 @@ src/
 ├── client.ts         # Main XtraFetch implementation
 ├── matchers.ts       # Matcher functions
 ├── middleware.ts     # Common middleware
-├── generators.ts     # Method generators (jsonrpc, restApi)
+├── generator.ts      # Client method registration
+├── jsonRpc.ts        # JSON-RPC method generator
+├── jsonRpc/          # Lazy calls, batching and response handling
+├── restApi.ts        # REST method generator
 ├── index.ts          # Public API exports
-├── example.ts        # Usage examples
-└── types.test.ts     # Type tests
+└── tests/            # Runtime and type tests
 ```
 
 ## Design Decisions
@@ -102,38 +97,25 @@ xtraFetch().with(when(method("GET"), exponentialBackoff()));
 `when()` returns ordinary middleware. It uses the same group execution as `baseUrl()`,
 so it can also run inside an endpoint or saga branch. Both paths preserve the response type.
 
-### 2. Method Generators as First Argument
+### 2. Method registration
 
 ```typescript
-.with(jsonrpc({ methods: {...} }), middleware1, middleware2)
+xtraFetch()
+   .with(
+      roundRobin(),
+      baseUrl("https://a.example"),
+      baseUrl("https://b.example"),
+   )
+   .with(restApi(restMethods, { path: "/api" }))
+   .with(jsonRpc(rpcMethods, { path: "/rpc" }));
 ```
 
-**Rationale:**
+Register each generator in its own `.with()` call after the middleware it uses.
+The client merges the new methods with existing ones. Later middleware does not
+change the fetch function of an existing method. Each JSON-RPC registration
+has its own ID sequence and batch queue.
 
-- Generator is the "main" thing being added
-- Additional middleware can be scoped to that generator
-- Type system can detect generator in first position
-
-### 3. Proxy-based Method Merging
-
-Methods are merged into the client using a Proxy:
-
-```typescript
-new Proxy(client, {
-   get(target, prop) {
-      if (prop in target.methods) return target.methods[prop];
-      return Reflect.get(target, prop);
-   },
-});
-```
-
-**Rationale:**
-
-- Clean API: `api.myMethod()` instead of `api.methods.myMethod()`
-- Type-safe: TypeScript knows all methods
-- No naming conflicts: generated methods take precedence
-
-### 4. Immutable Client Chain
+### 3. Immutable Client Chain
 
 Each `.with()` call returns a new client instance:
 
@@ -157,22 +139,19 @@ const api2 = api1.with(middleware2);
 - Type definitions for all components
 - Conditional middleware and request matchers
 - Middleware functions (signatures)
-- Method generators (signatures)
+- REST and JSON-RPC method generation
+- Explicit and automatic JSON-RPC batching
 - Client structure and type inference
 
 ### 🚧 To Implement
 
 - Middleware execution logic
-- JSON-RPC method generation
-- REST API method generation
 - Retry/backoff implementation
 - Request/response transformation
 
 ## Next Steps
 
 1. Implement middleware execution engine
-2. Implement JSON-RPC generator
-3. Implement REST API generator
-4. Add runtime tests
-5. Add common middleware implementations
-6. Documentation and examples
+2. Add runtime tests
+3. Add common middleware implementations
+4. Documentation and examples

@@ -36,6 +36,33 @@ const UserSchema = z.object({
 });
 
 describe("rest api functionality", () => {
+   it("applies the REST path only to methods in its registration", async () => {
+      const methods = {
+         getUser: (id: number) => ({
+            method: "GET",
+            path: `/users/${id}`,
+            schema: z.string(),
+         }),
+      };
+      const { client, fetch } = xtraFetch(async (url) =>
+         Response.json(String(url)),
+      )
+         .with(baseUrl("https://api.example.com/v1/"))
+         .with(restApi(methods, { path: "/api" }))
+         .with(restApi({ health: () => ({ method: "GET", path: "health" }) }));
+
+      const user = await client.getUser(42);
+      expectTypeOf(client.getUser).parameters.toEqualTypeOf<[number]>();
+      expectTypeOf(user.body).toEqualTypeOf<string | null>();
+      expect(user.body).toBe("https://api.example.com/v1/api/users/42");
+      expect((await client.health()).body).toBe(
+         "https://api.example.com/v1/health",
+      );
+      expect((await fetch("status")).body).toBe(
+         "https://api.example.com/v1/status",
+      );
+   });
+
    it("default behavior without schema", async () => {
       const { client } = xtraFetch(mocker.fetch)
          .with(baseUrl("https://api.example.com"))
