@@ -23,9 +23,7 @@ export type ValidationError = {
 };
 
 export type XtraResponseError =
-   | Error
-   | { status: number; body: unknown }
-   | ValidationError;
+   Error | { status: number; body: unknown } | ValidationError;
 
 export type XtraResponse<T = unknown, E = XtraResponseError> =
    | {

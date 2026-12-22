@@ -87,11 +87,11 @@ A new variant is added to `XtraResponseError`:
 
 ```ts
 type JsonRpcError = {
-  type: "jsonrpc",
-  code: number,
-  message: string,
-  data?: unknown,
-}
+   type: "jsonrpc";
+   code: number;
+   message: string;
+   data?: unknown;
+};
 ```
 
 Result handling rules, in order:
@@ -118,16 +118,15 @@ Consequences:
 ### Explicit batch
 
 ```ts
-const [user, post] = await jsonRpcBatch([
-  client.getUser(1),
-  client.getPost(2),
-]);
+const [user, post] = await jsonRpcBatch([client.getUser(1), client.getPost(2)]);
 ```
 
 `jsonRpcBatch` consumes the unfired thenables, dispatches a single JSON-RPC batch request, and returns a tuple of `XtraResponse`s in the same order:
 
 ```ts
-Promise<{ [K in keyof T]: XtraResponse<T[K], JsonRpcError | ValidationError | Error> }>
+Promise<{
+   [K in keyof T]: XtraResponse<T[K], JsonRpcError | ValidationError | Error>;
+}>;
 ```
 
 Each slot is independent: errors on one call do not affect the others.

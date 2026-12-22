@@ -1,4 +1,5 @@
 import { composeMiddleware } from "./middleware";
+import { isRetryable, responseError } from "./response";
 import type {
    MaybePromise,
    XtraFetchContext,
@@ -37,14 +38,6 @@ export function bearer<T = XtraResponse>(
 function isUnauthorizedResponse(result: unknown): boolean {
    const error = responseError(result);
    return error !== undefined && "status" in error && error.status === 401;
-}
-
-function responseError(result: unknown): object | undefined {
-   if (typeof result !== "object" || result === null || !("error" in result)) {
-      return undefined;
-   }
-   const { error } = result;
-   return typeof error === "object" && error !== null ? error : undefined;
 }
 
 export function baseUrl<T = XtraResponse>(
@@ -160,7 +153,7 @@ export function exponentialBackoff<T = XtraResponse>(
       maxRetries = 3,
       initialDelay = 1000,
       maxDelay = 30000,
-      shouldRetry = defaultShouldRetry,
+      shouldRetry = isRetryable,
    } = options;
 
    return async (ctx: XtraFetchContext<T>): Promise<T> => {
@@ -192,18 +185,6 @@ export function exponentialBackoff<T = XtraResponse>(
 
       throw new Error("unreachable");
    };
-}
-
-function defaultShouldRetry(result: unknown): boolean {
-   const error = responseError(result);
-   if (error === undefined) {
-      return false;
-   }
-   if (!("status" in error)) {
-      return error instanceof Error;
-   }
-   const { status } = error;
-   return typeof status === "number" && (status >= 500 || status === 429);
 }
 
 function calculateDelay(

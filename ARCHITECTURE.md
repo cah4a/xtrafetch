@@ -12,12 +12,13 @@ Middleware functions can modify requests and responses. They follow a simple sig
 
 ```typescript
 type MiddlewareFunction = (
-  context: FetchContext,
-  next: () => Promise<FetchContext>
+   context: FetchContext,
+   next: () => Promise<FetchContext>,
 ) => Promise<FetchContext>;
 ```
 
 **Key Features:**
+
 - Middleware can be unconditional (always applies)
 - Middleware can be conditional (applies based on matchers)
 - Middleware composes in order
@@ -31,6 +32,7 @@ type Matcher = (context: FetchContext) => boolean;
 ```
 
 **Built-in Matchers:**
+
 - `server(...urls)` - Match by server origin
 - `prefix(...paths)` - Match by URL path prefix
 - `method(...methods)` - Match by HTTP method
@@ -44,12 +46,13 @@ Method generators create typed API methods on the client:
 
 ```typescript
 interface MethodGenerator<TMethods extends Record<string, any>> {
-  readonly __methods: TMethods;
-  generate(baseFetch: (context: FetchContext) => Promise<Response>): TMethods;
+   readonly __methods: TMethods;
+   generate(baseFetch: (context: FetchContext) => Promise<Response>): TMethods;
 }
 ```
 
 **Built-in Generators:**
+
 - `jsonrpc()` - Generate JSON-RPC methods
 - `restApi()` - Generate REST API methods
 
@@ -104,16 +107,19 @@ src/
 ### 1. Conditional Middleware via Tuples
 
 Instead of:
+
 ```typescript
 .with(middleware.when(matcher))
 ```
 
 We use:
+
 ```typescript
 .with(matcher, middleware1, middleware2, ...)
 ```
 
 **Rationale:**
+
 - More concise
 - Natural grouping of related middleware
 - Easy to read: "when this matcher, apply these middleware"
@@ -125,6 +131,7 @@ We use:
 ```
 
 **Rationale:**
+
 - Generator is the "main" thing being added
 - Additional middleware can be scoped to that generator
 - Type system can detect generator in first position
@@ -135,14 +142,15 @@ Methods are merged into the client using a Proxy:
 
 ```typescript
 new Proxy(client, {
-  get(target, prop) {
-    if (prop in target.methods) return target.methods[prop];
-    return Reflect.get(target, prop);
-  }
-})
+   get(target, prop) {
+      if (prop in target.methods) return target.methods[prop];
+      return Reflect.get(target, prop);
+   },
+});
 ```
 
 **Rationale:**
+
 - Clean API: `api.myMethod()` instead of `api.methods.myMethod()`
 - Type-safe: TypeScript knows all methods
 - No naming conflicts: generated methods take precedence
@@ -158,6 +166,7 @@ const api2 = api1.with(middleware2);
 ```
 
 **Rationale:**
+
 - Predictable behavior
 - Easy to create variants
 - No shared state issues
@@ -165,6 +174,7 @@ const api2 = api1.with(middleware2);
 ## Implementation Status
 
 ### ✅ Completed
+
 - Core type system
 - Type definitions for all components
 - Matcher functions (signatures)
@@ -173,6 +183,7 @@ const api2 = api1.with(middleware2);
 - Client structure and type inference
 
 ### 🚧 To Implement
+
 - Middleware execution logic
 - JSON-RPC method generation
 - REST API method generation
@@ -187,4 +198,3 @@ const api2 = api1.with(middleware2);
 4. Add runtime tests
 5. Add common middleware implementations
 6. Documentation and examples
-

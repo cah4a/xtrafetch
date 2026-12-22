@@ -7,7 +7,7 @@ Behavior specification for the middlewares shipped in `basic.ts`. Each entry say
 Joins a relative path to `basePath` with a slash. Both `items` and `/items` resolve to `https://a.example/api/items` when the base is `https://a.example/api/`. Absolute HTTP and HTTPS URLs keep their original value.
 
 - A subsequent middleware sees the rewritten `ctx.url`.
-- Optionally takes additional middlewares as variadic args; those run *under* `baseUrl` for the rest of the chain. This is sugar for grouping middlewares logically under a base URL.
+- Optionally takes additional middlewares as variadic args; those run _under_ `baseUrl` for the rest of the chain. This is sugar for grouping middlewares logically under a base URL.
 
 ## `headers(init)`
 
