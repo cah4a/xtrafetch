@@ -16,21 +16,22 @@ export type SchemaOutput<Config> = Config extends {
    : unknown;
 
 export async function validateResponse(
-   response: XtraResponse,
+   result: XtraResponse,
    schema?: StandardSchemaV1,
 ): Promise<XtraResponse> {
-   if (!response.success || !schema) {
-      return response;
+   if (!result.success || !schema) {
+      return result;
    }
-   const result = await schema["~standard"].validate(response.body);
-   if (result.issues) {
+   const validation = await schema["~standard"].validate(result.body);
+   if (validation.issues) {
       return {
+         ...result,
          success: false,
-         error: { type: "validation", issues: result.issues },
+         error: { type: "validation", issues: validation.issues },
          body: null,
       };
    }
-   return { success: true, error: null, body: result.value };
+   return { ...result, body: validation.value };
 }
 
 export function responseError(result: unknown): object | undefined {

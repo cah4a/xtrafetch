@@ -32,7 +32,7 @@ describe("retry middleware", () => {
 
       const result = await fetch("https://api.example.com/flaky");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { success: true },
@@ -72,7 +72,7 @@ describe("retry middleware", () => {
 
       const result = await fetch("https://api.example.com/server-error");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { success: true },
@@ -103,7 +103,7 @@ describe("retry middleware", () => {
 
       const result = await fetch("https://api.example.com/always-fails");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          error: { status: 500, body: { error: "Internal Server Error" } },
          success: false,
          body: null,
@@ -131,7 +131,7 @@ describe("retry middleware", () => {
 
       const result = await fetch("https://api.example.com/not-found");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          error: { status: 404, body: { error: "Not Found" } },
          success: false,
          body: null,

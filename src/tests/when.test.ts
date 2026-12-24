@@ -55,8 +55,8 @@ describe("when", () => {
             })),
          );
 
-      const cached: number | null = (await fetch("/cached/item")).body;
-      const fresh: number | null = (await fetch("/item")).body;
+      const cached = (await fetch("/cached/item")).body;
+      const fresh = (await fetch("/item")).body;
       expect(cached).toBe(7);
       expect(fresh).toBe(42);
       expect(requests).toEqual(["/item"]);

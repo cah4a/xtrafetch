@@ -31,17 +31,35 @@ used. The custom fetch must match the standard `fetch` signature.
 
 ```ts
 type XtraResponse<T, E = XtraResponseError> =
-   | { success: true; error: null; body: T }
-   | { success: false; error: E; body: null };
+   | { success: true; error: null; body: T; response?: Response }
+   | { success: false; error: E; body: null; response?: Response };
 ```
 
 Discriminated by `success`. Check `if (result.success) ...`, then use `result.body` on the success branch and
 `result.error` on the failure branch. Errors are never thrown across the public API for predictable failures (network errors, HTTP non-2xx, validation
 failures, JSON-RPC errors); they appear in the `error` field.
 
+`response` is the HTTP `Response`. Use it to read `status`, `headers` and `url`.
+
+- It is absent if no response arrived, or if middleware returned a result without a request.
+- Its body is already read, so `response.json()` and `response.text()` fail. Use `result.body`.
+- All results of a JSON-RPC batch share one `response`.
+
 `XtraResponseError` is an extensible union:
-`Error | { status: number; body: unknown } | ValidationError | JsonRpcError`. New middlewares may extend it via
+`Error | { status: number; body: Json } | ValidationError | JsonRpcError`. New middlewares may extend it via
 additional union members.
+
+### Type of `body`
+
+| Request                  | Type of `body` on success                       |
+| ------------------------ | ----------------------------------------------- |
+| `fetch(url)`             | `Json`, plus the return type of each `parser()` |
+| `fetch(url, { schema })` | The schema output                               |
+
+`Json` is the type of all values that JSON can contain. Text responses are strings, so `Json` includes them.
+
+`schema` is a Standard Schema. xtrafetch validates the final result, after all middleware. A validation failure is not
+retried and does not trigger failover. The fetch function and the middleware do not receive `schema`.
 
 ## Response classification at the base
 
@@ -57,7 +75,7 @@ When the base fetch executor receives a `Response`:
 
 ### Default body parsing
 
-- `content-type` includes `application/json` → parsed as JSON.
+- `content-type` includes `application/json` → parsed as JSON. An empty body gives `null`.
 - Otherwise → parsed as text.
 - If a response outside 2xx contains invalid JSON, `body` is its text.
 
@@ -65,17 +83,21 @@ When the base fetch executor receives a `Response`:
 
 A middleware can register a `ResponseParser` by passing it to `ctx.next(parser)`. Parsers are tried in **reverse
 registration order** (last registered = highest priority); the first one to return `{ handled: true, value }` wins. If
-none handle it, the default parsing applies.
+none handle it, the default parsing applies. `value` must be `Json`. For other types, use
+[`parser()`](middleware.md#parsercontenttype-parsefn).
 
 A parser receives the raw `Response` and decides whether it can handle it (typically by inspecting `content-type`).
 
 ## Middleware
 
 ```ts
-type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = undefined> = ((
+type XtraFetchMiddleWare<TIn, TOut = TIn> = (
    ctx: XtraFetchContext<TIn>,
-) => MaybePromise<TOut>) & {
-   __createClient?: (baseFetch) => TClient;
+) => MaybePromise<TOut>;
+
+type ClientGenerator<Client> = {
+   <T extends XtraResponse>(ctx: XtraFetchContext<T>): Promise<T>;
+   __createClient: (baseFetch) => Client;
 };
 ```
 
@@ -85,9 +107,9 @@ Each middleware is a function that receives a context and returns the response. 
 - **Call `ctx.next(parser?)`** to invoke the rest of the chain, optionally adding a parser.
 - **Inspect / transform the result** of `ctx.next()` before returning.
 - **Skip `ctx.next()`** entirely (e.g. short-circuit with a cached response).
-- **Change the result type** — e.g. `XtraResponse<unknown>` → `XtraResponse<MyType>` — and the type system flows the
-  change through the rest of the chain.
-- **Contribute client methods** via `__createClient`, which receives the bound fetch function for that point in the
+- **Change the result type** — e.g. `XtraResponse<Json>` → `XtraResponse<MyType>` — and the type system flows the
+  change through the rest of the chain. In `.with(a, b)`, only `a` can change the type.
+- **Contribute client methods**, as a `ClientGenerator`, via `__createClient`, which receives the bound fetch function for that point in the
   chain and returns an object merged into `client`.
 
 ### Context object

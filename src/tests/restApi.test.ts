@@ -75,7 +75,7 @@ describe("rest api functionality", () => {
             }),
          );
 
-      expect(await client.getUser(1)).toEqual({
+      expect(await client.getUser(1)).toMatchObject({
          success: true,
          error: null,
          body: { id: 1, name: "John" },
@@ -97,7 +97,7 @@ describe("rest api functionality", () => {
 
       const result = await client.getUser(1);
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { id: 1, name: "John" },
@@ -198,12 +198,12 @@ describe("rest api functionality", () => {
          >();
       }
 
-      expect(result1).toEqual({
+      expect(result1).toMatchObject({
          success: true,
          error: null,
          body: { id: 1, name: "John" },
       });
-      expect(result2).toEqual({
+      expect(result2).toMatchObject({
          success: true,
          error: null,
          body: { id: 1, name: "John" },

@@ -9,16 +9,18 @@ export type Executor<T> = (
    parsers?: ResponseParser[],
 ) => Promise<T>;
 
-export function wrapMiddleware<T, U, C>(
+export function wrapMiddleware<T, U>(
    executor: Executor<T>,
-   middleware: XtraFetchMiddleWare<T, U, C>,
+   middleware: XtraFetchMiddleWare<T, U>,
 ): Executor<U> {
    return async (ctx, parsers = []) => {
-      const inner = withNext<T>(ctx, () => {
+      const innerCtx = withNext<T>(ctx, () => {
          throw new Error("Cannot call next() from base executor");
       });
+
       const next = (parser?: ResponseParser) =>
-         executor(inner, parser ? [...parsers, parser] : parsers);
+         executor(innerCtx, parser ? [...parsers, parser] : parsers);
+
       return middleware(withNext<T>(ctx, next));
    };
 }

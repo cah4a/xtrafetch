@@ -1,4 +1,9 @@
-import type { XtraFetch, XtraFetchMiddleWare, XtraResponse } from "./types";
+import type {
+   BaseFetch,
+   ClientGenerator,
+   XtraFetchContext,
+   XtraResponse,
+} from "./types";
 
 type Method<Config, Args extends unknown[] = never[]> = (
    ...args: Args
@@ -11,22 +16,19 @@ export type MethodMap<Methods, Keys extends keyof Methods, Config> = Methods &
          : Method<Config, unknown[]>;
    };
 
-export type ClientGenerator<Client> = XtraFetchMiddleWare<
-   XtraResponse,
-   XtraResponse,
-   Client
->;
+export function hasClientMethods(middleware: object): boolean {
+   return (
+      "__createClient" in middleware && middleware.__createClient !== undefined
+   );
+}
 
 export function createGenerator<Args extends unknown[], Config, Call>(
    methods: Record<string, Method<Config, Args>>,
    register: (
-      fetch: XtraFetch<XtraResponse>["fetch"],
+      fetch: BaseFetch<XtraResponse>,
    ) => (prepare: () => Config) => Call,
-) {
-   const middleware: ClientGenerator<Record<string, Method<Call, Args>>> = (
-      ctx,
-   ) => ctx.next();
-   middleware.__createClient = (fetch) => {
+): ClientGenerator<Record<string, Method<Call, Args>>> {
+   const createClient = (fetch: BaseFetch<XtraResponse>) => {
       const execute = register(fetch);
       return Object.fromEntries(
          Object.entries(methods).map(([name, method]) => {
@@ -35,5 +37,8 @@ export function createGenerator<Args extends unknown[], Config, Call>(
          }),
       );
    };
-   return middleware;
+   return Object.assign(
+      <T extends XtraResponse>(ctx: XtraFetchContext<T>) => ctx.next(),
+      { __createClient: createClient },
+   );
 }

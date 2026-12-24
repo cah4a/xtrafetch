@@ -1,6 +1,6 @@
 import { method } from "./matchers";
 import { isRetryable } from "./response";
-import type { XtraFetchMiddleWare, XtraResponse } from "./types";
+import type { Json, XtraFetchMiddleWare, XtraResponse } from "./types";
 
 export type RetryDelay = number | ((attempt: number) => number);
 
@@ -11,7 +11,7 @@ export type RetryOptions = {
    shouldRetry?: (result: unknown) => boolean;
 };
 
-export function retry<T = XtraResponse>({
+export function retry<T = XtraResponse<Json>>({
    methods = ["GET", "HEAD"],
    maxRetries = 3,
    delay = exponential(),

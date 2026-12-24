@@ -49,7 +49,7 @@ describe("parser middleware", () => {
 
       const result = await fetch("/data.json");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { message: "Hello JSON" },
@@ -70,7 +70,7 @@ describe("parser middleware", () => {
 
       const result = await fetch("/data.xml");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: "Hello XML",
@@ -89,7 +89,7 @@ describe("parser middleware", () => {
 
       const result = await fetch("/data.bin");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: [1, 2, 3, 4],
@@ -116,14 +116,14 @@ describe("parser middleware", () => {
          );
 
       const xmlResult = await fetch("/data.xml");
-      expect(xmlResult).toEqual({
+      expect(xmlResult).toMatchObject({
          success: true,
          error: null,
          body: "Hello XML",
       });
 
       const protoResult = await fetch("/data.proto");
-      expect(protoResult).toEqual({
+      expect(protoResult).toMatchObject({
          success: true,
          error: null,
          body: { decoded: [0x08, 0x96, 0x01] },
@@ -131,7 +131,7 @@ describe("parser middleware", () => {
 
       // JSON should still work with default parser
       const jsonResult = await fetch("/data.json");
-      expect(jsonResult).toEqual({
+      expect(jsonResult).toMatchObject({
          success: true,
          error: null,
          body: { message: "Hello JSON" },
@@ -151,7 +151,7 @@ describe("parser middleware", () => {
       // Request JSON endpoint - should use default parser, not XML parser
       const result = await fetch("/data.json");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { message: "Hello JSON" },
@@ -172,7 +172,7 @@ describe("parser middleware", () => {
 
       const result = await fetch("/data.xml");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: "Hello XML",

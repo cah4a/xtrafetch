@@ -22,7 +22,7 @@ describe("baseUrl with middleware chain", () => {
 
       const result = await fetch("/users");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { success: true },
@@ -31,15 +31,14 @@ describe("baseUrl with middleware chain", () => {
    });
 
    it("should compose with headers middleware", async () => {
-      let capturedHeaders: Record<string, string> = {};
+      let capturedHeaders = new Headers();
       const mockFetch = async (
          input: RequestInfo | URL,
          options?: RequestInit,
       ) => {
          const url = input.toString();
          expect(url).toBe("https://api.example.com/users");
-         const reqHeaders = options?.headers as Record<string, string>;
-         capturedHeaders = reqHeaders;
+         capturedHeaders = new Headers(options?.headers);
 
          return new Response(JSON.stringify({ success: true }), {
             status: 200,
@@ -56,24 +55,23 @@ describe("baseUrl with middleware chain", () => {
 
       const result = await fetch("/users");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { success: true },
       });
-      expect(capturedHeaders["X-API-Key"]).toBe("secret-key");
+      expect(capturedHeaders.get("X-API-Key")).toBe("secret-key");
    });
 
    it("should compose with multiple middleware", async () => {
-      let capturedHeaders: Record<string, string> = {};
+      let capturedHeaders = new Headers();
       const mockFetch = async (
          input: RequestInfo | URL,
          options?: RequestInit,
       ) => {
          const url = input.toString();
          expect(url).toBe("https://api.example.com/users");
-         const reqHeaders = options?.headers as Record<string, string>;
-         capturedHeaders = reqHeaders;
+         capturedHeaders = new Headers(options?.headers);
 
          return new Response(JSON.stringify({ success: true }), {
             status: 200,
@@ -91,13 +89,13 @@ describe("baseUrl with middleware chain", () => {
 
       const result = await fetch("/users");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { success: true },
       });
-      expect(capturedHeaders["X-API-Key"]).toBe("secret-key");
-      expect(capturedHeaders["X-Custom"]).toBe("value");
+      expect(capturedHeaders.get("X-API-Key")).toBe("secret-key");
+      expect(capturedHeaders.get("X-Custom")).toBe("value");
    });
 
    it("should work with retry middleware", async () => {
@@ -125,7 +123,7 @@ describe("baseUrl with middleware chain", () => {
 
       const result = await fetch("/users");
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
          success: true,
          error: null,
          body: { success: true },
@@ -137,7 +135,7 @@ describe("baseUrl with middleware chain", () => {
       const executionOrder: string[] = [];
 
       const trackingMiddleware = (name: string) => {
-         return async (ctx: { next: () => Promise<unknown> }) => {
+         return async <T>(ctx: { next: () => Promise<T> }) => {
             executionOrder.push(`${name}-before`);
             const result = await ctx.next();
             executionOrder.push(`${name}-after`);

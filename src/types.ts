@@ -1,3 +1,8 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+
+export type Json =
+   string | number | boolean | null | Json[] | { [key: string]: Json };
+
 export type MaybePromise<T> = T | Promise<T>;
 
 /**
@@ -5,9 +10,9 @@ export type MaybePromise<T> = T | Promise<T>;
  * Returns { handled: true, value } if it can parse the response,
  * or { handled: false } to pass to the next parser in the chain.
  */
-export type ResponseParser<T = unknown> = (
+export type ResponseParser = (
    response: Response,
-) => Promise<{ handled: true; value: T } | { handled: false }>;
+) => Promise<{ handled: true; value: Json } | { handled: false }>;
 
 /**
  * Validation error returned when schema validation fails
@@ -30,18 +35,20 @@ export type JsonRpcError = {
 };
 
 export type XtraResponseError =
-   Error | { status: number; body: unknown } | ValidationError | JsonRpcError;
+   Error | { status: number; body: Json } | ValidationError | JsonRpcError;
 
 export type XtraResponse<T = unknown, E = XtraResponseError> =
    | {
         success: true;
         error: null;
         body: T;
+        response?: Response;
      }
    | {
         success: false;
         error: E;
         body: null;
+        response?: Response;
      };
 
 export type XtraFetchContext<T> = {
@@ -52,6 +59,8 @@ export type XtraFetchContext<T> = {
    readonly init?: Readonly<Omit<RequestInit, "method" | "headers" | "body">>;
    next: (parser?: ResponseParser) => Promise<T>;
 };
+
+export type BaseFetch<T> = (url: string, options?: RequestInit) => Promise<T>;
 
 export type SagaFetch<T> = (
    url: string,
@@ -64,40 +73,52 @@ export type Saga = {
    ): SagaFetch<T>;
 };
 
-/**
- * Middleware function type with optional client contribution.
- * TClient allows middleware to contribute methods to the client object.
- */
-export type XtraFetchMiddleWare<TIn, TOut = TIn, TClient = undefined> = ((
+export type XtraFetchMiddleWare<TIn, TOut = TIn> = (
    ctx: XtraFetchContext<TIn>,
-) => MaybePromise<TOut>) & {
-   /**
-    * Optional method that creates client methods from the fetch function.
-    * If present, the returned object will be merged into the client.
-    */
-   __createClient?: (
-      baseFetch: (url: string, options?: RequestInit) => Promise<TOut>,
-   ) => TClient;
+) => MaybePromise<TOut>;
+
+export type ClientGenerator<Client> = {
+   <T extends XtraResponse>(ctx: XtraFetchContext<T>): Promise<T>;
+   __createClient: (baseFetch: BaseFetch<XtraResponse>) => Client;
 };
 
-export type MiddlewareArgs<TIn, TOut, TClient = object> = [
-   middleware: XtraFetchMiddleWare<TIn, TOut, TClient | undefined>,
-   ...others: XtraFetchMiddleWare<TOut, TOut, object | undefined>[],
+export type NoClient = { __createClient?: undefined };
+
+type PassThrough<TOut> = NoClient &
+   (<T extends TOut>(ctx: XtraFetchContext<T>) => MaybePromise<T>);
+
+type BranchMiddleware<T> = XtraFetchMiddleWare<T> & NoClient;
+
+export type MiddlewareArgs<TIn, TOut> = [
+   middleware: XtraFetchMiddleWare<TIn, TOut>,
+   ...others: XtraFetchMiddleWare<TOut>[],
 ];
 
-export type XtraFetch<TOut = unknown, Client = object> = {
-   fetch: (url: string, options?: RequestInit) => Promise<TOut>;
+export type XtraFetch<
+   TOut extends XtraResponse = XtraResponse,
+   Client = object,
+> = {
+   fetch: {
+      <Schema extends StandardSchemaV1>(
+         url: string,
+         options: RequestInit & { schema: Schema },
+      ): Promise<XtraResponse<StandardSchemaV1.InferOutput<Schema>>>;
+      (
+         url: string,
+         options?: RequestInit & { schema?: undefined },
+      ): Promise<TOut>;
+   };
    client: Client;
+   with(middleware: PassThrough<TOut>): XtraFetch<TOut, Client>;
+   with<NewClient extends object>(
+      generator: ClientGenerator<NewClient>,
+   ): XtraFetch<TOut, Client & NewClient>;
    with(
-      first: Saga | XtraFetchMiddleWare<TOut>,
-      second: XtraFetchMiddleWare<TOut>,
-      ...others: XtraFetchMiddleWare<TOut>[]
+      first: Saga | BranchMiddleware<TOut>,
+      second: BranchMiddleware<TOut>,
+      ...others: BranchMiddleware<TOut>[]
    ): XtraFetch<TOut, Client>;
-   /**
-    * Apply middleware to the fetch chain.
-    * If middleware has __createClient, its methods are merged into client.
-    */
-   with<NewOut = TOut, NewClient extends object = object>(
-      ...args: MiddlewareArgs<TOut, NewOut, NewClient>
-   ): XtraFetch<NewOut, Client & NewClient>;
+   with<NewOut extends XtraResponse = TOut>(
+      ...args: MiddlewareArgs<TOut, NewOut>
+   ): XtraFetch<NewOut, Client>;
 };

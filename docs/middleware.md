@@ -61,7 +61,7 @@ Adds `authorization: Bearer <token>` to every request.
 
 ## `statusCodes(...statuses)`
 
-Whitelists HTTP statuses that would otherwise be treated as errors. If a downstream `{ error: { status, body } }` matches one of the listed statuses, it is converted into `{ success: true, error: null, body }` — the status's payload becomes the success body.
+Whitelists HTTP statuses that would otherwise be treated as errors. If a downstream `{ error: { status, body } }` matches one of the listed statuses, it is converted into `{ success: true, error: null, body }` — the status's payload becomes the success body. The type of `body` gains `Json`, and `response.status` keeps the original status.
 
 Useful for APIs that signal "expected" non-2xx outcomes (e.g. `404` for "not found" returning a meaningful payload).
 
@@ -71,7 +71,16 @@ Registers a custom response parser for a content type.
 
 - Adds `contentType` to the request's `Accept` header.
 - When the response's `content-type` matches, `parseFn(response)` is called and its return value becomes `body`.
-- Changes the chain's response type to `XtraResponse<TOut>`, where `TOut` is the parser's return type.
+- Adds the return type of `parseFn` to the type of `body`. Other content types still use the default parsing.
+
+```ts
+const { fetch } = xtraFetch().with(parser("application/xml", parseXml));
+
+const result = await fetch("/feed"); // body: Json | XmlDoc
+```
+
+Add `parser()` in its own `.with()` call, not inside `when()` or `baseUrl()`, and before middleware that reads `body`. Middleware added before the parser gets
+`null` as the `body` of a response that the parser handled.
 
 Parsers are matched in reverse registration order; the most recently added parser has priority.
 

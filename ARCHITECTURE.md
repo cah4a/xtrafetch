@@ -47,19 +47,19 @@ Each function defines the client arguments and can return a `schema` to validate
 ```
 xtraFetch()
   ↓
-XtraFetch<XtraResponse, object>
+XtraFetch<XtraResponse<Json>, object>
   ↓
-.with(middleware)
+.with(parser("application/xml", parseXml))
   ↓
-XtraFetch<XtraResponse, object>
+XtraFetch<XtraResponse<Json> | XtraResponse<XmlDoc>, object>
   ↓
 .with(jsonRpc({ add: ... }, { path: "/rpc" }))
   ↓
-XtraFetch<XtraResponse, { add: (a: number, b: number) => JsonRpcCall<number> }>
+XtraFetch<XtraResponse<Json> | XtraResponse<XmlDoc>, { add: (a: number, b: number) => JsonRpcCall<number> }>
   ↓
 .with(restApi({ getUser: ... }, { path: "/api" }))
   ↓
-XtraFetch<XtraResponse, {
+XtraFetch<XtraResponse<Json> | XtraResponse<XmlDoc>, {
   add: (a: number, b: number) => JsonRpcCall<number>,
   getUser: () => Promise<XtraResponse<User>>
 }>
@@ -68,7 +68,8 @@ XtraFetch<XtraResponse, {
 ### Key Type Utilities
 
 - `XtraFetch<TOut, Client>` tracks the fetch response and the methods on `client`.
-- `XtraFetchMiddleWare<TIn, TOut, TClient>` describes how middleware changes the response and which methods it adds.
+- `XtraFetchMiddleWare<TIn, TOut>` describes how middleware changes the response.
+- `ClientGenerator<Client>` describes the methods that a generator adds.
 
 ## File Structure
 
@@ -132,28 +133,3 @@ const api2 = api1.with(middleware2);
 - Predictable behavior
 - Easy to create variants
 - No shared state issues
-
-## Implementation Status
-
-### ✅ Completed
-
-- Core type system
-- Type definitions for all components
-- Conditional middleware and request matchers
-- Middleware functions (signatures)
-- REST and JSON-RPC method generation
-- Explicit and automatic JSON-RPC batching
-- Client structure and type inference
-
-### 🚧 To Implement
-
-- Middleware execution logic
-- Retry/backoff implementation
-- Request/response transformation
-
-## Next Steps
-
-1. Implement middleware execution engine
-2. Add runtime tests
-3. Add common middleware implementations
-4. Documentation and examples

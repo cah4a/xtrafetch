@@ -134,8 +134,7 @@ describe("saga composition", () => {
          body: "data",
          cache: "reload",
       });
-      const length: number | null = result.body;
-      expect(length).toBe(6);
+      expect(result.body).toBe(6);
       expect(requests).toEqual([
          ["https://a.example/probe", "GET", undefined, "yes", null, "no-store"],
          ["https://a.example/items", "POST", "data", "yes", "yes", "reload"],

@@ -1,11 +1,7 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import {
-   type ClientGenerator,
-   createGenerator,
-   type MethodMap,
-} from "./generator";
+import { createGenerator, type MethodMap } from "./generator";
 import { type SchemaOutput, validateResponse } from "./response";
-import type { XtraResponse } from "./types";
+import type { ClientGenerator, XtraResponse } from "./types";
 import { joinBaseUrl } from "./url";
 
 export type RestApiOptions = {
@@ -43,12 +39,12 @@ export function restApi(
    return createGenerator(methods, (fetch) => async (prepare) => {
       const { path, method, body, schema } = prepare();
       const options: RequestInit = { method };
-      if (body) {
+      if (body !== undefined) {
          options.body = JSON.stringify(body);
          options.headers = { "content-type": "application/json" };
       }
 
-      const response = await fetch(joinBaseUrl(prefix, path), options);
-      return validateResponse(response, schema);
+      const result = await fetch(joinBaseUrl(prefix, path), options);
+      return validateResponse(result, schema);
    });
 }

@@ -1,6 +1,7 @@
 import { composeMiddleware } from "./middleware";
 import { responseError } from "./response";
 import type {
+   Json,
    MaybePromise,
    XtraFetchContext,
    XtraFetchMiddleWare,
@@ -8,26 +9,18 @@ import type {
 } from "./types";
 import { joinBaseUrl } from "./url";
 
-export function bearer<T = XtraResponse>(
+export function bearer<T = XtraResponse<Json>>(
    token: () => MaybePromise<string>,
    refresh?: () => MaybePromise<void>,
 ): XtraFetchMiddleWare<T> {
    return async (ctx: XtraFetchContext<T>): Promise<T> => {
-      const tokenValue = await token();
-      ctx.headers = {
-         ...ctx.headers,
-         authorization: `Bearer ${tokenValue}`,
-      };
+      setBearerToken(ctx, await token());
 
       let result = await ctx.next();
 
       if (refresh && isUnauthorizedResponse(result)) {
          await refresh();
-         const newToken = await token();
-         ctx.headers = {
-            ...ctx.headers,
-            authorization: `Bearer ${newToken}`,
-         };
+         setBearerToken(ctx, await token());
          result = await ctx.next();
       }
 
@@ -35,12 +28,16 @@ export function bearer<T = XtraResponse>(
    };
 }
 
+function setBearerToken<T>(ctx: XtraFetchContext<T>, token: string) {
+   ctx.headers = { ...ctx.headers, authorization: `Bearer ${token}` };
+}
+
 function isUnauthorizedResponse(result: unknown): boolean {
    const error = responseError(result);
    return error !== undefined && "status" in error && error.status === 401;
 }
 
-export function baseUrl<T = XtraResponse>(
+export function baseUrl<T = XtraResponse<Json>>(
    basePath: string,
    ...middleware: XtraFetchMiddleWare<T>[]
 ): XtraFetchMiddleWare<T> {
@@ -55,7 +52,7 @@ export function baseUrl<T = XtraResponse>(
    };
 }
 
-export function headers<T = XtraResponse>(
+export function headers<T = XtraResponse<Json>>(
    headersInit: HeadersInit,
 ): XtraFetchMiddleWare<T> {
    const additionalHeaders: Record<string, string> = {};
@@ -78,64 +75,59 @@ export function headers<T = XtraResponse>(
    };
 }
 
-export function statusCodes<T extends XtraResponse>(
-   ...statuses: number[]
-): XtraFetchMiddleWare<T> {
-   return async (ctx: XtraFetchContext<T>): Promise<T> => {
+export function statusCodes(...statuses: number[]) {
+   return async <T extends XtraResponse>(
+      ctx: XtraFetchContext<T>,
+   ): Promise<T | XtraResponse<Json>> => {
       const result = await ctx.next();
-
-      // If there's an error with a status code in the allowed list, treat it as success
       if (
-         result.error &&
-         typeof result.error === "object" &&
-         "status" in result.error
+         result.success ||
+         result.error instanceof Error ||
+         !("status" in result.error) ||
+         !statuses.includes(result.error.status)
       ) {
-         const errorWithStatus = result.error as unknown as {
-            status: number;
-            body: unknown;
-         };
-         if (statuses.includes(errorWithStatus.status)) {
-            // Convert error to success
-            return {
-               success: true,
-               error: null,
-               body: errorWithStatus.body,
-            } as T;
-         }
+         return result;
       }
 
-      return result;
+      return {
+         success: true,
+         error: null,
+         body: result.error.body,
+         response: result.response,
+      };
    };
 }
 
 export function parser<TOut>(
    contentType: string,
    parseFn: (response: Response) => MaybePromise<TOut>,
-): XtraFetchMiddleWare<XtraResponse, XtraResponse<TOut>> {
-   return async (
-      ctx: XtraFetchContext<XtraResponse>,
-   ): Promise<XtraResponse<TOut>> => {
-      // Add content type to Accept header
-      const existingAccept = ctx.headers.accept || "";
-      if (!existingAccept.includes(contentType)) {
-         ctx.headers.accept = existingAccept
-            ? `${existingAccept},${contentType}`
-            : contentType;
-      }
-      // Create a ResponseParser that checks content-type
-      const responseParser = async (response: Response) => {
-         const responseContentType = response.headers.get("content-type") || "";
+) {
+   const parsedByResponse = new WeakMap<Response, { body: TOut }>();
 
-         if (responseContentType.includes(contentType)) {
-            const value = await parseFn(response);
-            return { handled: true, value } as const;
+   return async <T extends XtraResponse>(
+      ctx: XtraFetchContext<T>,
+   ): Promise<T | XtraResponse<TOut>> => {
+      const accept = ctx.headers.accept || "";
+      if (!accept.includes(contentType)) {
+         ctx.headers.accept = accept ? `${accept},${contentType}` : contentType;
+      }
+
+      const result = await ctx.next(async (response) => {
+         const received = response.headers.get("content-type") || "";
+         if (!received.includes(contentType)) {
+            return { handled: false };
          }
 
-         return { handled: false } as const;
-      };
+         parsedByResponse.set(response, { body: await parseFn(response) });
+         return { handled: true, value: null };
+      });
 
-      // Pass the parser down the chain
-      // The result will be XtraResponse<TOut> because our parser returns TOut
-      return (await ctx.next(responseParser)) as never;
+      const { response } = result;
+      const parsed = response && parsedByResponse.get(response);
+      if (!result.success || !parsed) {
+         return result;
+      }
+
+      return { success: true, error: null, body: parsed.body, response };
    };
 }

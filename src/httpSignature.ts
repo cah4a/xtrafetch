@@ -1,4 +1,9 @@
-import type { MaybePromise, XtraFetchMiddleWare, XtraResponse } from "./types";
+import type {
+   Json,
+   MaybePromise,
+   XtraFetchMiddleWare,
+   XtraResponse,
+} from "./types";
 
 export type HttpSignatureOptions = {
    keyId: string;
@@ -18,7 +23,7 @@ const derivedComponents = new Map<string, (request: Request) => string>([
    ["@query", (request) => new URL(request.url).search || "?"],
 ]);
 
-export function httpSignature<T = XtraResponse>({
+export function httpSignature<T = XtraResponse<Json>>({
    keyId,
    sign,
    algorithm,

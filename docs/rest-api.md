@@ -54,12 +54,12 @@ the request configuration.
 If you define a function inline in `restApi()`, give default parameters an
 explicit type, such as `page: number = 1`.
 
-| Field    | Purpose                                                             |
-| -------- | ------------------------------------------------------------------- |
-| `method` | HTTP method                                                         |
-| `path`   | Request path, including query parameters, or absolute URL           |
-| `body`   | Optional data to send as JSON with `Content-Type: application/json` |
-| `schema` | Optional Standard Schema for the response body                      |
+| Field    | Purpose                                                                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `method` | HTTP method                                                                                                                  |
+| `path`   | Request path, including query parameters, or absolute URL                                                                    |
+| `body`   | Data to send as JSON, including `null`, `0` and `false`. Omit it to send no body. Sent with `Content-Type: application/json` |
+| `schema` | Optional Standard Schema for the response body                                                                               |
 
 Each method returns a `Promise<XtraResponse<T>>`. Check `success` before reading `body`.
 

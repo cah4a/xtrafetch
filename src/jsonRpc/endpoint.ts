@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { validateResponse } from "../response";
-import type { XtraFetch, XtraResponse } from "../types";
+import type { BaseFetch, XtraResponse } from "../types";
 import { type Id, readResponses } from "./replies";
 
 export type JsonRpcOptions = {
@@ -26,7 +26,7 @@ export class Endpoint {
    private timer?: ReturnType<typeof setTimeout>;
 
    constructor(
-      private readonly fetch: XtraFetch<XtraResponse>["fetch"],
+      private readonly fetch: BaseFetch<XtraResponse>,
       private readonly options: JsonRpcOptions,
    ) {}
 
@@ -117,15 +117,16 @@ export class Endpoint {
       }
 
       const payloads = requests.map(({ payload }) => payload);
-      const response = await this.fetch(this.options.path ?? "", {
+      const httpResult = await this.fetch(this.options.path ?? "", {
          method: "POST",
          headers: { "content-type": "application/json" },
          body: isBatch ? `[${payloads.join(",")}]` : payloads[0],
       });
 
-      const resultFor = readResponses(response, isBatch);
+      const resultFor = readResponses(httpResult, isBatch);
       for (const { id, schema, resolve } of requests) {
-         resolve(validateResponse(resultFor(id), schema).catch(failure));
+         const result = { ...resultFor(id), response: httpResult.response };
+         resolve(validateResponse(result, schema).catch(failure));
       }
    }
 }

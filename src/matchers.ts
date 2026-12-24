@@ -1,5 +1,8 @@
+import { hasClientMethods } from "./generator";
 import { composeMiddleware } from "./middleware";
 import type {
+   Json,
+   NoClient,
    XtraFetchContext,
    XtraFetchMiddleWare,
    XtraResponse,
@@ -14,7 +17,7 @@ type MatchRequest = Readonly<
 
 export type Matcher = (request: MatchRequest) => boolean;
 
-type ConditionalMiddleware<T> = XtraFetchMiddleWare<T, NoInfer<T>>;
+type ConditionalMiddleware<T> = NoClient & XtraFetchMiddleWare<NoInfer<T>>;
 
 export function method(...methods: string[]): Matcher {
    const accepted = new Set(methods.map((name) => name.toUpperCase()));
@@ -62,14 +65,14 @@ function parseUrl(url: string, relativeBase?: string) {
    }
 }
 
-export function when<T = XtraResponse>(
+export function when<T = XtraResponse<Json>>(
    matches: Matcher,
    ...middleware: [ConditionalMiddleware<T>, ...ConditionalMiddleware<T>[]]
 ): XtraFetchMiddleWare<T> {
    if (middleware.length === 0) {
       throw new TypeError("when() requires at least one middleware");
    }
-   if (middleware.some((item) => item.__createClient)) {
+   if (middleware.some(hasClientMethods)) {
       throw new TypeError("Apply client generators outside when()");
    }
 

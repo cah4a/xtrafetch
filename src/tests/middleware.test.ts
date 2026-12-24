@@ -66,7 +66,7 @@ describe("middleware", () => {
    it("default behavior", async () => {
       const { fetch } = xtraFetch(mocker.fetch);
 
-      expect(await fetch("https://api.example.com")).toEqual({
+      expect(await fetch("https://api.example.com")).toMatchObject({
          success: true,
          error: null,
          body: {
@@ -90,7 +90,7 @@ describe("middleware", () => {
          await xtraFetch(mocker.fetch)
             .with(statusCodes(200, 404))
             .fetch("https://api.example.com", { method: "POST" }),
-      ).toEqual({
+      ).toMatchObject({
          success: true,
          error: null,
          body: { message: "Page Not Found" },
@@ -102,7 +102,7 @@ describe("middleware", () => {
          headers({ "X-Api-Token": "Token" }),
       );
 
-      expect(await fetch("https://api.example.com/protected")).toEqual({
+      expect(await fetch("https://api.example.com/protected")).toMatchObject({
          success: true,
          error: null,
          body: { data: "Protected" },
@@ -114,7 +114,7 @@ describe("middleware", () => {
          baseUrl("https://api.example.com"),
       );
 
-      expect(await fetch("/")).toEqual({
+      expect(await fetch("/")).toMatchObject({
          success: true,
          error: null,
          body: { message: "Hello World" },
@@ -127,7 +127,7 @@ describe("middleware", () => {
          headers({ "X-Api-Token": "Token" }),
       );
 
-      expect(await fetch("/protected")).toEqual({
+      expect(await fetch("/protected")).toMatchObject({
          success: true,
          error: null,
          body: { data: "Protected" },
@@ -140,7 +140,7 @@ describe("middleware", () => {
          bearer(() => "Token"),
       );
 
-      expect(await fetch("/me")).toEqual({
+      expect(await fetch("/me")).toMatchObject({
          success: true,
          error: null,
          body: { userId: 1 },
@@ -160,7 +160,7 @@ describe("middleware", () => {
          ),
       );
 
-      expect(await fetch("/me")).toEqual({
+      expect(await fetch("/me")).toMatchObject({
          success: true,
          error: null,
          body: { userId: 1 },

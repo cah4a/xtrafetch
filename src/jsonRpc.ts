@@ -1,8 +1,4 @@
-import {
-   type ClientGenerator,
-   createGenerator,
-   type MethodMap,
-} from "./generator";
+import { createGenerator, type MethodMap } from "./generator";
 import { createCall, type JsonRpcCall } from "./jsonRpc/calls";
 import {
    Endpoint,
@@ -10,6 +6,7 @@ import {
    type RequestDefinition,
 } from "./jsonRpc/endpoint";
 import type { SchemaOutput } from "./response";
+import type { ClientGenerator } from "./types";
 
 export { type JsonRpcCall, jsonRpcBatch } from "./jsonRpc/calls";
 export type { JsonRpcOptions } from "./jsonRpc/endpoint";
